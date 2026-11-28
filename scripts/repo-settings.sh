@@ -16,6 +16,7 @@ gha-status-exporter         | main   | false | public  | release label,go / go,c
 go-glyph-ocr                | main   | false | public  | release label,version check,go / go,amd64,fuzz,yaml
 gooodlet-admin-fe           | main   | false | private |
 gooodlet-api                | main   | false | private |
+gooodlet-desktop            | main   | false | private |
 gooodlet-fe                 | main   | false | private |
 longhorn-replica-affinity   | main   | false | public  | release label,go / go,chart,yaml
 offgrid                     | main   | false | public  | ci
