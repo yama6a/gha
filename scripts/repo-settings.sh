@@ -14,6 +14,9 @@ codarr                      | main   | false | public  | go / go,node / node
 gha                         | main   | false | public  | yaml,renovate-presets,kubeconform,shell-checks,hadolint,helm-chart-checks
 gha-status-exporter         | main   | false | public  | release label,go / go,chart,yaml
 go-glyph-ocr                | main   | false | public  | release label,version check,go / go,amd64,fuzz,yaml
+gooodlet-admin-fe           | main   | false | private |
+gooodlet-api                | main   | false | private |
+gooodlet-fe                 | main   | false | private |
 longhorn-replica-affinity   | main   | false | public  | release label,go / go,chart,yaml
 offgrid                     | main   | false | public  | ci
 offgrid-private             | main   | true  | private | ci
