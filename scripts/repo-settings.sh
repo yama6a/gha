@@ -6,6 +6,7 @@ set -euo pipefail
 REPOS='
 airlock                     | main   | false | public  | shell,yaml,smoke,build
 alerts-api                  | main   | false | private | go / go
+alerts-fe                   | main   | false | private | node / node
 bolan-admin-fe              | master | false | private | node / node
 bolan-api                   | main   | false | private | go / go
 bolan-fe                    | master | false | private | node / node,e2e / e2e
@@ -26,6 +27,9 @@ pgsandbox                   | main   | false | public  | go / go
 pi5-k8s-sample-app          | main   | false | public  | go / go
 pontiki-website             | main   | false | private | node / node,links
 praxis                      | main   | false | private | node / node
+smm-api                     | main   | false | private | go / go
+smm-bench                   | main   | false | private | go / go,node / node
+smm-fe                      | main   | false | private | node / node
 subtitle-toolbox-php        | master | false | public  | release label,php / php,tesseract,yaml
 subtitle-toolbox-go         | main   | false | public  | release label,version check,gorelease,go / go,cross-compile,fuzz,bench,smoke,docker / docker,docker-tesseract / docker,tesseract,shell,yaml
 tagesschau-reader           | main   | false | public  | node / node
