@@ -33,7 +33,7 @@ smm-fe                      | main   | false | private | node / node
 subtitle-toolbox-php        | master | false | public  | release label,php / php,tesseract,yaml
 subtitle-toolbox-go         | main   | false | public  | release label,version check,gorelease,go / go,cross-compile,fuzz,bench,smoke,docker / docker,docker-tesseract / docker,tesseract,shell,yaml
 tagesschau-reader           | main   | false | public  | node / node
-tales-ingest                | main   | false | private |
+tales-ingest                | main   | false | private | go / go,coverage,cross-compile,docker / docker,shell,yaml,smoke-whisper-linux/amd64,smoke-whisper-linux/arm64,smoke-kraken,smoke-paddle,smoke-ndlocr,smoke-bdrc
 talos-raspberry-pi5         | main   | false | public  | shell,yaml,main-is-green,preflight
 talos-raspberry-pi5-cluster | main   | false | public  | shell,yaml
 '
