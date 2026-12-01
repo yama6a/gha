@@ -10,6 +10,7 @@ bolan-fe                    | master |
 claudetainer                | main   |
 codarr                      | main   |
 gha-status-exporter         | main   |
+gooodlet-admin-fe           | main   |
 go-glyph-ocr                | main   |
 longhorn-replica-affinity   | main   |
 offgrid                     | main   | chart-lock
