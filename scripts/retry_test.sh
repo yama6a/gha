@@ -31,6 +31,8 @@ docker-503.log docker_patterns yes
 docker-build-error.log docker_patterns no
 gh-500.log RETRY_GH_5XX yes
 gh-422.log RETRY_GH_5XX no
+gh-graphql.log RETRY_GH_GRAPHQL yes
+gh-422.log RETRY_GH_GRAPHQL no
 composer-curl.log RETRY_NETWORK yes
 composer-502.log RETRY_NETWORK yes
 composer-advisory.log RETRY_NETWORK no

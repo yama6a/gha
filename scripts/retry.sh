@@ -6,6 +6,8 @@
 RETRY_RATE_LIMIT='toomanyrequests|429 Too Many Requests|Rate exceeded'
 RETRY_REGISTRY_5XX='500 Internal Server Error|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout'
 RETRY_GH_5XX='HTTP 5[0-9]{2}'
+# gh prints this for a server error of the GraphQL API, with no HTTP status in the message.
+RETRY_GH_GRAPHQL='Something went wrong while executing your query'
 # The word boundaries keep version numbers such as 5.0.0 and CVE ids such as CVE-2024-50012 out.
 RETRY_NETWORK='curl error|HTTP/2 5[0-9]{2}|\b50[0-4]\b|timed out'
 
