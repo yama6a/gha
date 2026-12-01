@@ -20,6 +20,7 @@ pi5-k8s-sample-app          | main   |
 pontiki-website             | main   |
 praxis                      | main   |
 smartctl-exporter-multiarch | main   |
+smm-bench                   | main   |
 subtitle-toolbox            | master |
 subtitle-toolbox-go         | main   |
 tagesschau-reader           | main   |
