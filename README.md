@@ -612,6 +612,11 @@ Renovate bumps `TRIVY_VERSION` in the action.
 A caller can accept a finding in `.trivyignore` at the repo root, one CVE id per line with the
 reason after a `#`. Use it only when no released package or base image clears the finding.
 
+When `.trivyignore` exists, the action scans each target a second time with `--show-suppressed`.
+It prints a `::warning::` for each id that no target needs any more, such as
+`CVE-2026-140252 is in .trivyignore but no scanned target needs it. Drop the entry`.
+GitHub shows at most 10 warnings per step as annotations. The job log holds all of them.
+
 For a private image, log in with `docker/login-action` earlier in the same job. Trivy reads that
 login from the Docker config and sends it only to the registry it belongs to. Do not set
 `TRIVY_USERNAME` and `TRIVY_PASSWORD`: Trivy sends those to every registry it contacts, and that
