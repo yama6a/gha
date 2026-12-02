@@ -81,7 +81,7 @@ runs:
 
     - name: Pin Node for npx
       if: steps.filter.outcome == 'skipped' || steps.filter.outputs.config == 'true'
-      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
       with:
         node-version: 24  # renovate's engines field wants ^24; the runner image default moves under us otherwise
 
@@ -89,7 +89,7 @@ runs:
       if: steps.filter.outcome == 'skipped' || steps.filter.outputs.config == 'true'
       shell: bash
       env:
-        RENOVATE_VERSION: 45.6.4
+        RENOVATE_VERSION: 45.11.2
         CONFIG_FILE: ${{ inputs.config-file }}
       run: |
         set -euo pipefail
