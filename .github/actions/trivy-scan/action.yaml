@@ -4,7 +4,8 @@ description: >-
   or its vulnerability database cannot be downloaded, it skips the scan with a warning. For a private
   image, log in to its registry with docker/login-action first. Trivy reads that login from the
   Docker config and sends it to that registry only. With image-ref, TRIVY_PLATFORM picks one image out of an index. With targets, each line names its platform.
-  Trivy reads a .trivyignore in the working directory.
+  Trivy reads a .trivyignore in the working directory. The action warns about each id in it that no
+  target needs any more.
 inputs:
   image-ref:
     description: The image to scan, by tag or digest. Set this or targets
@@ -122,8 +123,11 @@ runs:
         fi
         # Without targets, TRIVY_PLATFORM from the caller still picks the platform.
         [ -n "$TARGETS" ] || TARGETS="$IMAGE_REF"
-        args=(--exit-code 1 --ignore-unfixed --severity "CRITICAL,HIGH" --pkg-types "os,library" --format table)
+        args=(--ignore-unfixed --severity "CRITICAL,HIGH" --pkg-types "os,library")
         [ -z "$SKIP_DIRS" ] || args+=(--skip-dirs "$SKIP_DIRS")
+        suppressed="$(mktemp)"
+        check_ignore=false
+        [ ! -f .trivyignore ] || check_ignore=true
         failed=()
         while read -r ref platform; do
           [ -n "$ref" ] || continue
@@ -131,12 +135,25 @@ runs:
           [ -z "$platform" ] || target_args+=(--platform "$platform")
           echo "::group::scan $ref ${platform}"
           code=0
-          trivy image "${target_args[@]}" "$ref" || code=$?
+          trivy image "${target_args[@]}" --exit-code 1 --format table "$ref" || code=$?
+          # Trivy applies the severity and unfixed filters before .trivyignore, so the suppressed
+          # findings are exactly the entries the scan still needs.
+          if [ "$check_ignore" = true ] && ! trivy image "${target_args[@]}" --quiet --format json --show-suppressed "$ref" \
+            | jq -r '.Results[]?.ExperimentalModifiedFindings[]? | select(.Status == "ignored") | .Finding.VulnerabilityID' \
+            >> "$suppressed"; then
+            echo "::warning::the .trivyignore check could not scan $ref ${platform}, so it is skipped"
+            check_ignore=false
+          fi
           echo "::endgroup::"
           if [ "$code" -ne 0 ]; then
             failed+=("$ref ${platform}")
           fi
         done <<< "$TARGETS"
+        if [ "$check_ignore" = true ]; then
+          while read -r id; do
+            echo "::warning::$id is in .trivyignore but no scanned target needs it. Drop the entry"
+          done < <(comm -13 <(sort -u "$suppressed") <(sed 's/#.*//' .trivyignore | awk 'NF { print $1 }' | sort -u))
+        fi
         if [ "${#failed[@]}" -gt 0 ]; then
           {
             echo "### Trivy found fixable HIGH or CRITICAL vulnerabilities"
