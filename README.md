@@ -387,7 +387,7 @@ jobs:
 
 The workflow scans every platform in each tag's manifest list in one job named `scan`.
 The job fails after it has scanned every target, and it lists the failing targets in its log and job summary.
-It reads `.trivyignore` from the default branch. A failed run reruns with `gh run rerun <id> --failed`.
+It reads `.trivyignore` and `.trivyignore.rego` from the default branch. A failed run reruns with `gh run rerun <id> --failed`.
 
 | input | default |
 |---|---|
@@ -611,6 +611,27 @@ Renovate bumps `TRIVY_VERSION` in the action.
 
 A caller can accept a finding in `.trivyignore` at the repo root, one CVE id per line with the
 reason after a `#`. Use it only when no released package or base image clears the finding.
+
+When every new advisory for one package needs a new id, put a Rego policy in `.trivyignore.rego` at
+the repo root instead. The action passes it to Trivy as `--ignore-policy`. Each finding is the
+policy's `input`, with fields such as `PkgName`, `PkgPath` and `InstalledVersion`. The package must be
+`trivy` and the rule `ignore`. The example drops every tar 7 finding in the npm that Node bundles:
+
+```rego
+package trivy
+
+import rego.v1
+
+default ignore := false
+
+ignore if {
+	input.PkgName == "tar"
+	startswith(input.InstalledVersion, "7.")
+	regex.match(`^opt/nvm/versions/node/v[0-9.]+/lib/node_modules/npm/node_modules/tar/package\.json$`, input.PkgPath)
+}
+```
+
+The action does not warn when the policy matches nothing, so say in the policy when to remove it.
 
 When `.trivyignore` exists, the action scans each target a second time with `--show-suppressed`.
 It prints a `::warning::` for each id that no target needs any more, such as

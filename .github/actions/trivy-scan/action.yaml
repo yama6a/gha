@@ -5,7 +5,7 @@ description: >-
   image, log in to its registry with docker/login-action first. Trivy reads that login from the
   Docker config and sends it to that registry only. With image-ref, TRIVY_PLATFORM picks one image out of an index. With targets, each line names its platform.
   Trivy reads a .trivyignore in the working directory. The action warns about each id in it that no
-  target needs any more.
+  target needs any more. A .trivyignore.rego in the working directory is passed as --ignore-policy.
 inputs:
   image-ref:
     description: The image to scan, by tag or digest. Set this or targets
@@ -125,6 +125,7 @@ runs:
         [ -n "$TARGETS" ] || TARGETS="$IMAGE_REF"
         args=(--ignore-unfixed --severity "CRITICAL,HIGH" --pkg-types "os,library")
         [ -z "$SKIP_DIRS" ] || args+=(--skip-dirs "$SKIP_DIRS")
+        [ ! -f .trivyignore.rego ] || args+=(--ignore-policy .trivyignore.rego)
         suppressed="$(mktemp)"
         check_ignore=false
         [ ! -f .trivyignore ] || check_ignore=true
