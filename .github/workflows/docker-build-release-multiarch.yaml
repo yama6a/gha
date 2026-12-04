@@ -48,6 +48,7 @@ jobs:
       contents: read  # actions/checkout cannot read a private repo without it
     outputs:
       version: ${{ steps.version.outputs.version }}
+      build-args: ${{ steps.version.outputs.build-args }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -78,6 +79,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           VERSION: ${{ inputs.version }}
+          BUILD_ARGS: ${{ inputs.build-args }}
         run: |
           set -euo pipefail
           source .gha/scripts/retry.sh
@@ -87,6 +89,12 @@ jobs:
             echo "Latest release: ${latest:-<none>} -> next: $VERSION"
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          {
+            echo 'build-args<<EOF'
+            echo "VERSION=${VERSION}"  # first, so a VERSION in the caller's build-args wins
+            echo "$BUILD_ARGS"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
 
   build:
     needs: version
@@ -142,7 +150,7 @@ jobs:
           context: ${{ inputs.context }}
           file: ${{ inputs.dockerfile }}
           platforms: ${{ matrix.platform }}
-          build-args: ${{ inputs.build-args }}
+          build-args: ${{ needs.version.outputs.build-args }}
           provenance: mode=max
           sbom: true
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
