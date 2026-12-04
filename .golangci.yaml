@@ -55,6 +55,7 @@ linters:
     - makezero
     - mirror
     - misspell
+    - modernize
     - musttag
     - nakedret
     - nestif
@@ -107,6 +108,13 @@ linters:
         - go.uber.org/zap/zapcore.Core
     interfacebloat:
       max: 15
+    # The shared libraries already wrap their errors with context. A glob with /** misses the root
+    # package, so pgsandbox, whose API lives in its root, is listed twice.
+    wrapcheck:
+      ignore-package-globs:
+        - github.com/yama6a/gokit/**
+        - github.com/yama6a/pgsandbox
+        - github.com/yama6a/pgsandbox/**
   exclusions:
     generated: lax
     presets:

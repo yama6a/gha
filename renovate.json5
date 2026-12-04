@@ -6,7 +6,8 @@
   //   regex           the renovate npm pin behind validate-renovate-config, the Copilot CLI
   //                   release behind renovate-bc-check, the Trivy release behind trivy-scan,
   //                   the zizmor PyPI pin behind workflow-security, the hadolint release
-  //                   behind the hadolint action, and the golangci-lint release in go-ci.yaml
+  //                   behind the hadolint action, and the golangci-lint release behind the
+  //                   golangci-lint action
   // Cadence is the cron in .github/workflows/renovate.yaml, not an internal `schedule`, so a manual
   // workflow_dispatch works too.
   //
@@ -52,7 +53,7 @@
     },
     {
       customType: "regex",
-      managerFilePatterns: [".github/workflows/go-ci.yaml"],
+      managerFilePatterns: [".github/actions/golangci-lint/action.yaml"],
       matchStrings: ["GOLANGCI_LINT_VERSION: (?<currentValue>\\S+)"],
       depNameTemplate: "golangci/golangci-lint",
       datasourceTemplate: "github-releases",

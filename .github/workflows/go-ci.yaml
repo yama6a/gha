@@ -90,6 +90,7 @@ jobs:
           path: .gha
           sparse-checkout: |
             .golangci.yaml
+            .github/actions/golangci-lint
             .github/actions/workflow-security
             .github/actions/validate-renovate-config
             scripts/govulncheck.sh
@@ -104,22 +105,9 @@ jobs:
         if: inputs.mode == 'check'
         uses: ./.gha/.github/actions/validate-renovate-config
 
-      # Installed here with the job token rather than by golangci-lint-action, which downloads from
-      # GitHub without one.
       - name: Install golangci-lint
         if: inputs.mode != 'race'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GOLANGCI_LINT_VERSION: v2.15.0  # renovate.json5 bumps this
-        run: |
-          set -euo pipefail
-          source .gha/scripts/retry.sh
-          name="golangci-lint-${GOLANGCI_LINT_VERSION#v}-linux-$(dpkg --print-architecture)"
-          dir="$(mktemp -d)"
-          retry_release_download golangci/golangci-lint "$GOLANGCI_LINT_VERSION" "$dir" "$name.tar.gz"
-          tar -xzf "$dir/$name.tar.gz" -C "$dir" "$name/golangci-lint"
-          sudo mv "$dir/$name/golangci-lint" /usr/local/bin/
-          golangci-lint --version
+        uses: ./.gha/.github/actions/golangci-lint
 
       # `*+` appends arrays, so .golangci.local.yaml lists only its additions. .gha stays to the
       # job end: the runner reads validate-renovate-config's action.yaml again for its post step.

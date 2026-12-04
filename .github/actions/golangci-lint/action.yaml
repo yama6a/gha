@@ -1,0 +1,24 @@
+name: golangci-lint
+description: >-
+  Installs the golangci-lint release that go-ci uses into /usr/local/bin. It runs nothing, so the
+  caller runs golangci-lint with the config and arguments it needs.
+runs:
+  using: composite
+  steps:
+    # Installed with the job token rather than by golangci-lint-action, which downloads from GitHub
+    # without one.
+    - name: install golangci-lint
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RETRY_SH: ${{ github.action_path }}/../../../scripts/retry.sh
+        GOLANGCI_LINT_VERSION: v2.15.0  # renovate.json5 bumps this
+      run: |
+        set -euo pipefail
+        source "$RETRY_SH"
+        name="golangci-lint-${GOLANGCI_LINT_VERSION#v}-linux-$(dpkg --print-architecture)"
+        dir="$(mktemp -d)"
+        retry_release_download golangci/golangci-lint "$GOLANGCI_LINT_VERSION" "$dir" "$name.tar.gz"
+        tar -xzf "$dir/$name.tar.gz" -C "$dir" "$name/golangci-lint"
+        sudo mv "$dir/$name/golangci-lint" /usr/local/bin/
+        golangci-lint --version
