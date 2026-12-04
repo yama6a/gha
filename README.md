@@ -15,7 +15,7 @@ workflow's job carries the same `name:`, so the context is `go / go`, `node / no
 The `check` mode runs tidy drift, generate drift, `actions/workflow-security`, golangci-lint with
 the canonical `.golangci.yaml` from this repo, `actions/validate-renovate-config`, fmt, vet,
 `go test -count=1` with coverage, govulncheck, and a cross-compile for amd64 and arm64 with
-`-trimpath`. golangci-lint is pinned in `GOLANGCI_LINT_VERSION`, and Renovate bumps it.
+`-trimpath`. `actions/golangci-lint` pins the golangci-lint version, and Renovate bumps it.
 
 ```yaml
 jobs:
@@ -584,6 +584,16 @@ actionlint, then `actions/workflow-security`. No inputs.
 
 ```yaml
 - uses: yama6a/gha/.github/actions/yaml-checks@v2
+```
+
+### `actions/golangci-lint`
+
+Installs the pinned golangci-lint into `/usr/local/bin` and runs nothing. go-ci uses it. A repo
+that cannot use go-ci uses it too, so its lint runs the same version. No inputs.
+
+```yaml
+- uses: yama6a/gha/.github/actions/golangci-lint@v2
+- run: make ci
 ```
 
 ### `actions/hadolint`

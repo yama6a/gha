@@ -130,6 +130,23 @@ jobs:
             exit 1
           fi
 
+  # Every Go repo lints with this config, so a misspelt linter name or setting would break them all.
+  golangci-lint:
+    runs-on: ubuntu-26.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/golangci-lint
+
+      # verify checks the settings against the schema, and linters rejects an unknown linter name.
+      - name: the canonical config is valid for the pinned golangci-lint
+        run: |
+          set -euo pipefail
+          golangci-lint config verify -c .golangci.yaml
+          golangci-lint linters -c .golangci.yaml > /dev/null
+
   hadolint:
     runs-on: ubuntu-26.04-arm
     steps:
