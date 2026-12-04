@@ -285,7 +285,7 @@ All four permissions are required; a reusable job gets only what the caller gran
 | `build-command` | none; runs on the runner before the build, with the tools `toolchain` picks |
 | `toolchain` | `node`; Node from `.nvmrc` and the npm store. `go` gives Go from `go.mod` and go-ci's caches, read-only |
 | `runner` | `ubuntu-latest`; a `go` caller passes `ubuntu-26.04-arm` |
-| `build-args` | none; newline `KEY=VALUE`. The workflow adds `VERSION=<release version>` before them, so a `VERSION` line here wins |
+| `build-args` | none; newline `KEY=VALUE`. The workflow adds `VERSION=<release version>`, `COMMIT=<full commit sha>` and `BUILD_TIME=<RFC 3339 UTC>` before them, so a line with the same key here wins |
 | `version` | none; use this string instead of the integer counter |
 | `create-release` | `true`; `false` when the caller publishes more artifacts and tags itself |
 | `moving-tags` | `false`; `true` also tags `1.2` and `1` for version `1.2.3` |
@@ -355,7 +355,7 @@ jobs:
 ### `docker-build-release-multiarch.yaml`
 
 Same result, one native runner per architecture, for a build that cannot run under QEMU. Same
-caller permissions. It passes `VERSION=<release version>` as a build arg, like `docker-build-release.yaml`.
+caller permissions. It passes `VERSION`, `COMMIT` and `BUILD_TIME` as build args, like `docker-build-release.yaml`.
 Inputs: `dockerfile`, `context`, `build-args`, `version`, and `platforms` as a
 JSON array of `{platform, runner}` (default amd64 on `ubuntu-latest`, arm64 on `ubuntu-24.04-arm`).
 Every release also moves `latest`. `registry-cache: true` keeps a layer cache per architecture in

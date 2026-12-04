@@ -126,6 +126,8 @@ jobs:
           {
             echo 'build-args<<EOF'
             echo "VERSION=${VERSION}"  # first, so a VERSION in the caller's build-args wins
+            echo "COMMIT=${GITHUB_SHA}"
+            echo "BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             echo "$BUILD_ARGS"
             echo 'EOF'
             echo 'tags<<EOF'
