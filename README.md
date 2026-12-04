@@ -428,7 +428,8 @@ jobs:
 | `create-release` | `true`; `false` only computes `version` and `tag` |
 
 With `create-release: false` the caller builds its artifacts first and tags last, so a failed
-build leaves no release behind:
+build leaves no release behind. A Helm-chart repo does the same, as the
+[`actions/helm-chart-release`](#actionshelm-chart-release) section shows.
 
 ```yaml
 jobs:
@@ -713,6 +714,64 @@ piped to kubeconform, optional schema and README drift checks.
 | `schema` | `off`; `check` regenerates `values.schema.json` and fails on drift |
 | `docs` | `off`; `check` regenerates the README with helm-docs and fails on drift |
 
+### `actions/helm-chart-release`
+
+`helm package` at the release version, then `helm push` to `oci://ghcr.io/<owner>/charts`. A push
+that fails on a GHCR missing-manifest error, a rate limit or a 5xx gets up to three tries, 10 s
+and 20 s apart. The job needs `packages: write`.
+
+The chart version is `version` without a leading `v`, and `appVersion` is `version` as given. So
+`v1.2.3` publishes chart `1.2.3` with `appVersion: v1.2.3`.
+
+A Helm-chart repo releases the image and the chart at one version and tags last. So a tag always
+has an image and a chart. The workflow grants the four permissions `docker-build-release.yaml`
+needs:
+
+```yaml
+jobs:
+  version:
+    uses: yama6a/gha/.github/workflows/semver-release.yaml@v2
+    with:
+      tag-prefix: v
+      create-release: false
+
+  image:
+    needs: version
+    if: needs.version.outputs.tag != ''
+    uses: yama6a/gha/.github/workflows/docker-build-release.yaml@v2
+    with:
+      dockerfile: .build/Dockerfile
+      version: ${{ needs.version.outputs.tag }}
+      create-release: false
+
+  chart:
+    needs: [version, image]
+    runs-on: ubuntu-26.04-arm
+    permissions:
+      contents: write  # create the tag and the GitHub release
+      packages: write  # push the chart
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: yama6a/gha/.github/actions/helm-chart-release@v2
+        with:
+          chart: charts/myapp
+          version: ${{ needs.version.outputs.tag }}
+      - uses: yama6a/gha/.github/actions/gh-release@v2
+        with:
+          tag: ${{ needs.version.outputs.tag }}
+          target: ${{ github.sha }}
+          generate-notes: 'true'
+          notes: 'Image: `ghcr.io/${{ github.repository }}:${{ needs.version.outputs.tag }}`'
+```
+
+| input | default |
+|---|---|
+| `chart` | required; the chart directory |
+| `version` | required; the release version, for example `v1.2.3` |
+| `helm-version` | `v4.3.0` |
+
 ### `actions/docker-build`
 
 `docker buildx build` with the flags `docker/build-push-action` passes for the same inputs. A
@@ -838,9 +897,11 @@ to. `GITHUB_TOKEN` can read public releases of any owner, also with only `conten
 | `RETRY_REGISTRY_5XX` | `500 Internal Server Error` to `504 Gateway Timeout` | `actions/docker-build` |
 | `RETRY_GH_5XX` | `HTTP 5xx` from gh | `gh` calls in the release workflows, `actions/gh-release` |
 | `RETRY_NETWORK` | `curl error`, `HTTP/2 5xx`, a bare 500 to 504, `timed out` | `composer install` and `composer audit` in `php-ci.yaml` |
+| `RETRY_HELM_PUSH` | GHCR's `failed to perform "Tag"` and `: not found`, plus all of `RETRY_RATE_LIMIT` and `RETRY_NETWORK` | `actions/helm-chart-release` |
 
-`scripts/retry_test.sh` checks the patterns against the logs in `.github/testdata/retry` and
-runs `actions/gh-release` and `actions/docker-build` against a fake gh and docker.
+`scripts/retry_test.sh` checks the patterns against the logs in `.github/testdata/retry`. It runs
+`actions/gh-release`, `actions/docker-build` and `actions/helm-chart-release` against a fake gh,
+docker and helm.
 
 ### `scripts/repo-settings.sh`
 

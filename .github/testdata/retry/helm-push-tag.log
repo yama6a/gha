@@ -1,0 +1,2 @@
+Pushed: ghcr.io/yama6a/charts/longhorn-replica-affinity:1.4.2
+Error: failed to perform "Tag" on destination: sha256:5c3e1f0a9b7d2e4c6a8b0d1f3e5a7c9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c: not found

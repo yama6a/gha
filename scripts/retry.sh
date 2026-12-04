@@ -10,6 +10,9 @@ RETRY_GH_5XX='HTTP 5[0-9]{2}'
 RETRY_GH_GRAPHQL='Something went wrong while executing your query'
 # The word boundaries keep version numbers such as 5.0.0 and CVE ids such as CVE-2024-50012 out.
 RETRY_NETWORK='curl error|HTTP/2 5[0-9]{2}|\b50[0-4]\b|timed out'
+# GHCR sometimes stores a pushed chart manifest, then answers 'failed to perform "Tag" on
+# destination: sha256:...: not found' when helm tags it a moment later.
+RETRY_HELM_PUSH="failed to perform \"Tag\"|: not found|${RETRY_RATE_LIMIT}|${RETRY_NETWORK}"
 
 # retry_matches PATTERN LOG succeeds when a line of LOG matches the extended regex PATTERN.
 retry_matches() {

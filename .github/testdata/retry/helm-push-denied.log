@@ -1,0 +1,1 @@
+Error: POST "https://ghcr.io/v2/yama6a/charts/longhorn-replica-affinity/blobs/uploads/": response status code 403: denied: permission_denied: write_package

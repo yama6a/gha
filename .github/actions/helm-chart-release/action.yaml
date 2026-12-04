@@ -1,0 +1,31 @@
+name: Helm chart release
+description: >-
+  Packages one Helm chart at a release version and pushes it to ghcr.io/<owner>/charts. The push
+  gets up to three tries when GHCR answers with a missing manifest, a rate limit or a 5xx.
+inputs:
+  chart:
+    description: Chart directory
+    required: true
+  version:
+    description: Release version, for example v1.2.3. The chart version drops a leading v, appVersion keeps it
+    required: true
+  helm-version:
+    description: helm release tag
+    required: false
+    default: v4.3.0
+runs:
+  using: composite
+  steps:
+    - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      with:
+        version: ${{ inputs.helm-version }}
+
+    - name: helm package and push
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ACTOR: ${{ github.actor }}
+        OWNER: ${{ github.repository_owner }}
+        CHART: ${{ inputs.chart }}
+        VERSION: ${{ inputs.version }}
+      run: bash "$GITHUB_ACTION_PATH/push.sh"

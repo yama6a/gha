@@ -165,6 +165,9 @@ them report on a PR, so the PR sits pending forever.
 - charts are deployed by ArgoCD out of offgrid; CI only validates them.
 - `yama6a/gha/.github/actions/helm-chart-checks@v2` runs lint, unittest, template, kubeconform.
 - `values.schema.json` only on a published chart (longhorn-replica-affinity).
+- a repo that publishes its chart releases through `semver-release.yaml@v2` with `tag-prefix: v`
+  and `create-release: false`. It pushes the image, then the chart with
+  `actions/helm-chart-release@v2`, and tags last with `actions/gh-release@v2`.
 - no chart-testing: it diffs against the released chart version, which does not fit charts whose
   version is bumped on every change.
 - helm-docs: deferred, not wired up.
