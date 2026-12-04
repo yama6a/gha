@@ -39,7 +39,7 @@ test:
 	go test ./... -race -count=1 $(TEST_FLAGS)
 
 cover:
-	go test ./... -coverprofile=cover.out -covermode=atomic
+	go test ./... -coverprofile=cover.out -covermode=atomic $(TEST_FLAGS)
 	go tool cover -func=cover.out | tail -1
 
 # The same wrapper CI runs, so a .govulncheck-ignore entry counts in both places.
