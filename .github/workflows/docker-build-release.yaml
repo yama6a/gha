@@ -94,6 +94,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ inputs.version }}
           MOVING_TAGS: ${{ inputs.moving-tags }}
+          BUILD_ARGS: ${{ inputs.build-args }}
           TOOLCHAIN: ${{ inputs.toolchain }}
         run: |
           set -euo pipefail
@@ -123,6 +124,10 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           {
+            echo 'build-args<<EOF'
+            echo "VERSION=${VERSION}"  # first, so a VERSION in the caller's build-args wins
+            echo "$BUILD_ARGS"
+            echo 'EOF'
             echo 'tags<<EOF'
             for tag in $tags; do echo "${IMAGE}:${tag}"; done
             echo 'EOF'
@@ -216,7 +221,7 @@ jobs:
           context: ${{ inputs.context }}
           file: ${{ inputs.dockerfile }}
           platforms: ${{ inputs.platforms }}  # a multi-platform value pushes a manifest list, one image per arch
-          build-args: ${{ inputs.build-args }}
+          build-args: ${{ steps.version.outputs.build-args }}
           push: true
           provenance: mode=max
           sbom: true
