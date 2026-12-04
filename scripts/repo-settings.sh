@@ -15,6 +15,7 @@ codarr                      | main   | false | public  | go / go,node / node
 gha                         | main   | false | public  | yaml,renovate-presets,kubeconform,shell-checks,hadolint,helm-chart-checks
 gha-status-exporter         | main   | false | public  | release label,go / go,chart,yaml
 go-glyph-ocr                | main   | false | public  | release label,version check,go / go,amd64,fuzz,yaml
+gokit                       | main   | false | public  | release label,go / go
 gooodlet-admin-fe           | main   | false | private | node / node
 gooodlet-api                | main   | false | private |
 gooodlet-desktop            | main   | false | private |
@@ -23,7 +24,7 @@ longhorn-replica-affinity   | main   | false | public  | release label,go / go,c
 offgrid                     | main   | false | public  | ci
 offgrid-private             | main   | true  | private | ci
 php-glyph-ocr               | main   | false | public  | release label,php / php,yaml
-pgsandbox                   | main   | false | public  | go / go
+pgsandbox                   | main   | false | public  | release label,go / go
 pi5-k8s-sample-app          | main   | false | public  | go / go
 pontiki-website             | main   | false | private | node / node,links
 praxis                      | main   | false | private | node / node

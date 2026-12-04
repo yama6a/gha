@@ -455,17 +455,6 @@ jobs:
 The labels come from the PR, so every PR carries exactly one of them. The `actions/release-label`
 check enforces that, and a repo that uses it sets `labels: ["patch"]` in its `renovate.json5`.
 
-### `php-release.yaml`
-
-The old name of `semver-release.yaml`. It forwards every input and output, so a caller switches by
-changing only the file name in its `uses:`. Delete it once no repo calls it.
-
-### `go-release.yaml`
-
-Replaced by `semver-release.yaml` with `tag-prefix: v`. gokit and pgsandbox still call it. It tags
-every merge to main, with the bump from the merged PR's `release:major` or `release:minor` label,
-patch otherwise. Delete it once no repo calls it.
-
 ### `deploy-gitops.yaml`
 
 Bumps an image tag in a GitOps repo's `values.yaml`, opens a PR, arms auto-merge. Caller example
