@@ -394,41 +394,14 @@ It reads `.trivyignore` and `.trivyignore.rego` from the default branch. A faile
 | `tags` | `latest`; space- or newline-separated tags of `ghcr.io/<repo>`, for example `latest whisper` for a release with `tag-suffix: -whisper` |
 | `skip-dirs` | none; comma-separated image paths Trivy skips |
 
-### `go-release.yaml`
+### `semver-release.yaml`
 
-Semver tag and GitHub release for a Go library on every merge to main. The bump comes from the
-merged PR's labels: `release:major`, `release:minor`, else patch. A HEAD that already carries a
-`v*` tag is skipped, so a rerun is safe. Outputs `version`.
-
-```yaml
-on:
-  push:
-    branches: [main]
-
-concurrency:
-  group: release
-  cancel-in-progress: false
-
-permissions:
-  contents: write
-
-jobs:
-  go-release:
-    uses: yama6a/gha/.github/workflows/go-release.yaml@v2
-```
-
-| input | default |
-|---|---|
-| `initial-version` | `v0.1.0`; the tag created when the repo has none |
-
-### `php-release.yaml`
-
-Semver tag and GitHub release on every merge to the default branch, with notes from
-`gh release create --generate-notes`. The bump comes from the labels of every PR merged since the
-last release tag: `major`, `minor`, `patch`, and the strongest one wins. `skip-release` or no label
-releases nothing, unless another PR in the same range asks for a release. The first release counts
-up from `0.0.0`. A rerun finds no new PR since the tag and does nothing. Outputs `version` and `tag`,
-both empty when no release is due.
+Semver tag and GitHub release on every merge to the default branch, for every semver repo: Go
+library, PHP library and Helm-chart repo. The notes come from `gh release create --generate-notes`.
+The bump comes from the labels of every PR merged since the last release tag: `major`, `minor`,
+`patch`, and the strongest one wins. `skip-release` or no label releases nothing, unless another PR
+in the same range asks for a release. The first release counts up from `0.0.0`. A rerun finds no new
+PR since the tag and does nothing. Outputs `version` and `tag`, both empty when no release is due.
 
 ```yaml
 on:
@@ -444,12 +417,14 @@ permissions:
 
 jobs:
   release:
-    uses: yama6a/gha/.github/workflows/php-release.yaml@v2
+    uses: yama6a/gha/.github/workflows/semver-release.yaml@v2
+    with:
+      tag-prefix: v  # a Go module or a chart; a PHP library leaves it out
 ```
 
 | input | default |
 |---|---|
-| `tag-prefix` | none; tags are bare `1.2.3`, which Packagist reads. `v` gives `v1.2.3` |
+| `tag-prefix` | none; tags are bare `1.2.3`, which Packagist reads. `v` gives `v1.2.3`, which a Go module needs |
 | `create-release` | `true`; `false` only computes `version` and `tag` |
 
 With `create-release: false` the caller builds its artifacts first and tags last, so a failed
@@ -458,7 +433,7 @@ build leaves no release behind:
 ```yaml
 jobs:
   version:
-    uses: yama6a/gha/.github/workflows/php-release.yaml@v2
+    uses: yama6a/gha/.github/workflows/semver-release.yaml@v2
     with:
       create-release: false
 
@@ -477,6 +452,17 @@ jobs:
 
 The labels come from the PR, so every PR carries exactly one of them. The `actions/release-label`
 check enforces that, and a repo that uses it sets `labels: ["patch"]` in its `renovate.json5`.
+
+### `php-release.yaml`
+
+The old name of `semver-release.yaml`. It forwards every input and output, so a caller switches by
+changing only the file name in its `uses:`. Delete it once no repo calls it.
+
+### `go-release.yaml`
+
+Replaced by `semver-release.yaml` with `tag-prefix: v`. gokit and pgsandbox still call it. It tags
+every merge to main, with the bump from the merged PR's `release:major` or `release:minor` label,
+patch otherwise. Delete it once no repo calls it.
 
 ### `deploy-gitops.yaml`
 

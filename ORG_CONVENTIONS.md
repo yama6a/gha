@@ -42,6 +42,16 @@ Applied by `scripts/repo-settings.sh`, not by hand.
 Never require a conditional job, a single matrix shard, or a job from a push-only workflow: none of
 them report on a PR, so the PR sits pending forever.
 
+## Releases
+
+- every semver repo releases through `semver-release.yaml@v2` on each merge to the default branch:
+  a Go library, a PHP library and a Helm-chart repo alike. No repo copies the version logic.
+- one label vocabulary: every PR carries exactly one of `major`, `minor`, `patch`, `skip-release`.
+  The strongest label among the PRs merged since the last tag sets the bump.
+- the PR workflow runs `actions/release-label`, required as `release label`, which enforces the
+  labels.
+- `renovate.json5` sets `labels: ["patch"]`, so Renovate PRs pass the label check.
+
 ## Go
 
 - Go 1.27 in `go.mod`, and in the Dockerfile when it compiles. Renovate bumps the `go` directive.
@@ -71,8 +81,10 @@ them report on a PR, so the PR sits pending forever.
 
 - Makefile: a copy of `templates/Makefile.go` from gha, repo extras added below it; `ci` runs
   the same checks as go-ci.
-- a library releases through `go-release.yaml@v2`: a semver tag on every merge to main, bumped
-  by a `release:major` or `release:minor` label on the merged PR, patch otherwise.
+- a library releases through `semver-release.yaml@v2` with `tag-prefix: v`, as Releases above says.
+- a major bump to v2 or higher also changes the module path: the module path ends in `/vN` for
+  major `N`, for example `github.com/yama6a/gokit/v3` for `v3.0.0`. The PR with the `major` label
+  changes `go.mod` and every import. Without that, Go refuses the new tag.
 
 ## PHP
 
@@ -86,10 +98,8 @@ them report on a PR, so the PR sits pending forever.
 - `uses: yama6a/gha/.github/workflows/php-ci.yaml@v2`. Its default PHP versions are every
   version that still gets security patches, now 8.3 to 8.6. A repo with a higher floor passes
   `php-versions`.
-- a library releases through `php-release.yaml@v2`: bare `1.2.3` tags for Packagist, bumped by the
-  strongest `major`, `minor` or `patch` label on the PRs merged since the last tag. The
-  `actions/release-label` check makes every PR carry exactly one of those or `skip-release`, and
-  `renovate.json5` sets `labels: ["patch"]`.
+- a library releases through `semver-release.yaml@v2` without a `tag-prefix`, as Releases above
+  says. Its bare `1.2.3` tags are what Packagist reads.
 
 ## Frontend
 
