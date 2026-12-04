@@ -1,6 +1,6 @@
 name: GitHub release
 description: >-
-  Creates a GitHub release with gh release create and tries again on an HTTP 5xx. Before a
+  Creates a GitHub release with gh release create and tries again on an HTTP 5xx or a 403 "Resource not accessible by integration". Before a
   retry it deletes the draft a failed try left behind, and when the failed try published the
   release after all, it uploads only the missing files instead of creating a second release.
 inputs:
