@@ -70,7 +70,8 @@ them report on a PR, so the PR sits pending forever.
   it. The README section on `docker-build-release.yaml` says why.
 
 - Makefile: a copy of `templates/Makefile.go` from gha, repo extras added below it; `ci` runs
-  the same checks as go-ci.
+  the same checks as go-ci. A repo sets `BINARY`, and `CMD`, `DIST_ARCHES` or `TEST_FLAGS` only
+  where the template default does not fit. `make image` depends on `make dist`.
 - a library releases through `go-release.yaml@v2`: a semver tag on every merge to main, bumped
   by a `release:major` or `release:minor` label on the merged PR, patch otherwise.
 

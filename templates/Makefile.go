@@ -2,9 +2,13 @@ GO_LINT_CONFIG     ?= .build/golangci.yaml
 CANONICAL_LINT_URL := https://raw.githubusercontent.com/yama6a/gha/v2/.golangci.yaml
 GOVULNCHECK_URL    := https://raw.githubusercontent.com/yama6a/gha/v2/scripts/govulncheck.sh
 IMAGE              ?= ghcr.io/yama6a/myapp
+BINARY             ?= myapp
+CMD                ?= ./cmd/$(BINARY)
+DIST_ARCHES        ?= amd64 arm64
+TEST_FLAGS         ?=
 
 .PHONY: lint-config generate fmt fmt-check lint vet test cover vuln tidy tidy-check \
-	generate-check mod image ci
+	generate-check mod dist image ci
 
 lint-config:
 	mkdir -p .build
@@ -32,7 +36,7 @@ vet:
 	go vet ./...
 
 test:
-	go test ./... -race -count=1
+	go test ./... -race -count=1 $(TEST_FLAGS)
 
 cover:
 	go test ./... -coverprofile=cover.out -covermode=atomic
@@ -58,7 +62,15 @@ mod:
 	go get -u -t ./...
 	go mod tidy
 
-image:
+# CGO off: the distroless/static image has no libc. The go build flags equal go-ci's cross-compile,
+# so the release build reads its cache. -ldflags changes only the link step.
+dist:
+	for arch in $(DIST_ARCHES); do \
+		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -ldflags='-s -w' \
+			-o dist/linux-$$arch/$(BINARY) $(CMD) || exit 1; \
+	done
+
+image: dist
 	docker buildx build -f .build/Dockerfile -t $(IMAGE) --load .
 
 ci: tidy-check generate-check fmt-check lint vet test vuln

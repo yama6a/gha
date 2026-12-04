@@ -322,7 +322,8 @@ COPY dist/linux-${TARGETARCH}/myapp /myapp
 - Compile each arch with exactly `CGO_ENABLED=0 GOOS=linux GOARCH=<arch> go build -trimpath`.
   go-ci fills the cache with these flags, and any other compile flag misses it. `-ldflags` only
   changes the link step, so `-ldflags='-s -w'` still hits.
-- Write `dist/linux-<arch>/<binary>` for every arch in `platforms`.
+- Write `dist/linux-<arch>/<binary>` for every arch in `platforms`. `make dist` from
+  `templates/Makefile.go` does this.
 - The cache is read-only here. The caller fills it with go-ci's weekly `warm-cache` mode, as the
   `go-ci.yaml` section shows.
 - A Dockerfile whose target stage only COPYs needs no QEMU on the arm runner. A `RUN` in the
@@ -886,7 +887,16 @@ Same flags as `repo-settings.sh`.
 ## Templates
 
 `templates/Makefile.go`: the Go Makefile every Go repo copies. `make lint` fetches the canonical
-lint config and merges `.golangci.local.yaml` the same way CI does.
+lint config and merges `.golangci.local.yaml` the same way CI does. A repo sets these variables
+only where the default does not fit:
+
+| variable | default | used by |
+|---|---|---|
+| `IMAGE` | `ghcr.io/yama6a/myapp` | `make image` |
+| `BINARY` | `myapp` | `make dist`, which writes `dist/linux-<arch>/$(BINARY)` |
+| `CMD` | `./cmd/$(BINARY)` | `make dist` |
+| `DIST_ARCHES` | `amd64 arm64` | `make dist` |
+| `TEST_FLAGS` | empty | `make test`, for flags such as `-p 2 -parallel 2` |
 
 `templates/renovate.yaml`: the Renovate caller every repo runs. `__ALLOWED_COMMANDS__` is the line
 the rollout script fills in or drops.
