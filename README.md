@@ -395,41 +395,14 @@ It reads `.trivyignore` and `.trivyignore.rego` from the default branch. A faile
 | `tags` | `latest`; space- or newline-separated tags of `ghcr.io/<repo>`, for example `latest whisper` for a release with `tag-suffix: -whisper` |
 | `skip-dirs` | none; comma-separated image paths Trivy skips |
 
-### `go-release.yaml`
+### `semver-release.yaml`
 
-Semver tag and GitHub release for a Go library on every merge to main. The bump comes from the
-merged PR's labels: `release:major`, `release:minor`, else patch. A HEAD that already carries a
-`v*` tag is skipped, so a rerun is safe. Outputs `version`.
-
-```yaml
-on:
-  push:
-    branches: [main]
-
-concurrency:
-  group: release
-  cancel-in-progress: false
-
-permissions:
-  contents: write
-
-jobs:
-  go-release:
-    uses: yama6a/gha/.github/workflows/go-release.yaml@v2
-```
-
-| input | default |
-|---|---|
-| `initial-version` | `v0.1.0`; the tag created when the repo has none |
-
-### `php-release.yaml`
-
-Semver tag and GitHub release on every merge to the default branch, with notes from
-`gh release create --generate-notes`. The bump comes from the labels of every PR merged since the
-last release tag: `major`, `minor`, `patch`, and the strongest one wins. `skip-release` or no label
-releases nothing, unless another PR in the same range asks for a release. The first release counts
-up from `0.0.0`. A rerun finds no new PR since the tag and does nothing. Outputs `version` and `tag`,
-both empty when no release is due.
+Semver tag and GitHub release on every merge to the default branch, for every semver repo: Go
+library, PHP library and Helm-chart repo. The notes come from `gh release create --generate-notes`.
+The bump comes from the labels of every PR merged since the last release tag: `major`, `minor`,
+`patch`, and the strongest one wins. `skip-release` or no label releases nothing, unless another PR
+in the same range asks for a release. The first release counts up from `0.0.0`. A rerun finds no new
+PR since the tag and does nothing. Outputs `version` and `tag`, both empty when no release is due.
 
 ```yaml
 on:
@@ -445,21 +418,24 @@ permissions:
 
 jobs:
   release:
-    uses: yama6a/gha/.github/workflows/php-release.yaml@v2
+    uses: yama6a/gha/.github/workflows/semver-release.yaml@v2
+    with:
+      tag-prefix: v  # a Go module or a chart; a PHP library leaves it out
 ```
 
 | input | default |
 |---|---|
-| `tag-prefix` | none; tags are bare `1.2.3`, which Packagist reads. `v` gives `v1.2.3` |
+| `tag-prefix` | none; tags are bare `1.2.3`, which Packagist reads. `v` gives `v1.2.3`, which a Go module needs |
 | `create-release` | `true`; `false` only computes `version` and `tag` |
 
 With `create-release: false` the caller builds its artifacts first and tags last, so a failed
-build leaves no release behind:
+build leaves no release behind. A Helm-chart repo does the same, as the
+[`actions/helm-chart-release`](#actionshelm-chart-release) section shows.
 
 ```yaml
 jobs:
   version:
-    uses: yama6a/gha/.github/workflows/php-release.yaml@v2
+    uses: yama6a/gha/.github/workflows/semver-release.yaml@v2
     with:
       create-release: false
 
@@ -478,6 +454,17 @@ jobs:
 
 The labels come from the PR, so every PR carries exactly one of them. The `actions/release-label`
 check enforces that, and a repo that uses it sets `labels: ["patch"]` in its `renovate.json5`.
+
+### `php-release.yaml`
+
+The old name of `semver-release.yaml`. It forwards every input and output, so a caller switches by
+changing only the file name in its `uses:`. Delete it once no repo calls it.
+
+### `go-release.yaml`
+
+Replaced by `semver-release.yaml` with `tag-prefix: v`. gokit and pgsandbox still call it. It tags
+every merge to main, with the bump from the merged PR's `release:major` or `release:minor` label,
+patch otherwise. Delete it once no repo calls it.
 
 ### `deploy-gitops.yaml`
 
@@ -738,6 +725,64 @@ piped to kubeconform, optional schema and README drift checks.
 | `schema` | `off`; `check` regenerates `values.schema.json` and fails on drift |
 | `docs` | `off`; `check` regenerates the README with helm-docs and fails on drift |
 
+### `actions/helm-chart-release`
+
+`helm package` at the release version, then `helm push` to `oci://ghcr.io/<owner>/charts`. A push
+that fails on a GHCR missing-manifest error, a rate limit or a 5xx gets up to three tries, 10 s
+and 20 s apart. The job needs `packages: write`.
+
+The chart version is `version` without a leading `v`, and `appVersion` is `version` as given. So
+`v1.2.3` publishes chart `1.2.3` with `appVersion: v1.2.3`.
+
+A Helm-chart repo releases the image and the chart at one version and tags last. So a tag always
+has an image and a chart. The workflow grants the four permissions `docker-build-release.yaml`
+needs:
+
+```yaml
+jobs:
+  version:
+    uses: yama6a/gha/.github/workflows/semver-release.yaml@v2
+    with:
+      tag-prefix: v
+      create-release: false
+
+  image:
+    needs: version
+    if: needs.version.outputs.tag != ''
+    uses: yama6a/gha/.github/workflows/docker-build-release.yaml@v2
+    with:
+      dockerfile: .build/Dockerfile
+      version: ${{ needs.version.outputs.tag }}
+      create-release: false
+
+  chart:
+    needs: [version, image]
+    runs-on: ubuntu-26.04-arm
+    permissions:
+      contents: write  # create the tag and the GitHub release
+      packages: write  # push the chart
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: yama6a/gha/.github/actions/helm-chart-release@v2
+        with:
+          chart: charts/myapp
+          version: ${{ needs.version.outputs.tag }}
+      - uses: yama6a/gha/.github/actions/gh-release@v2
+        with:
+          tag: ${{ needs.version.outputs.tag }}
+          target: ${{ github.sha }}
+          generate-notes: 'true'
+          notes: 'Image: `ghcr.io/${{ github.repository }}:${{ needs.version.outputs.tag }}`'
+```
+
+| input | default |
+|---|---|
+| `chart` | required; the chart directory |
+| `version` | required; the release version, for example `v1.2.3` |
+| `helm-version` | `v4.3.0` |
+
 ### `actions/docker-build`
 
 `docker buildx build` with the flags `docker/build-push-action` passes for the same inputs. A
@@ -798,22 +843,35 @@ exists after all, it uploads only the missing files. The shared release workflow
 ### `actions/release-label`
 
 Fails a PR that does not carry exactly one of the labels `major`, `minor`, `patch`,
-`skip-release`, which `php-release.yaml` reads. No checkout needed. Keep the job name
-`release label`, which is the required context. Run it only on `pull_request`: a push carries
-no labels. Add `labeled` and `unlabeled` to the PR trigger types, so a label change re-runs it.
+`skip-release`, which `semver-release.yaml` reads. It also fails on any event other than
+`pull_request`, because only that event carries the labels. No checkout needed. Keep the job name
+`release label`, which is the required context.
+
+The job sits in the repo's PR workflow next to the other checks:
+
+- Add `labeled` and `unlabeled` to the trigger types, so a label change re-runs it.
+- Give each label event its own concurrency group. Otherwise a label change cancels the checks
+  of the last push.
+- A label change re-runs every job of the workflow, not only this one.
 
 ```yaml
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.event.action == 'synchronize' && 'sync' || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   release-label:
     name: release label
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-26.04-arm
     steps:
       - uses: yama6a/gha/.github/actions/release-label@v2
+
+  go:
+    uses: yama6a/gha/.github/workflows/go-ci.yaml@v2
 ```
 
 ### `actions/validate-renovate-config`
@@ -863,9 +921,11 @@ to. `GITHUB_TOKEN` can read public releases of any owner, also with only `conten
 | `RETRY_REGISTRY_5XX` | `500 Internal Server Error` to `504 Gateway Timeout` | `actions/docker-build` |
 | `RETRY_GH_5XX` | `HTTP 5xx` from gh | `gh` calls in the release workflows, `actions/gh-release` |
 | `RETRY_NETWORK` | `curl error`, `HTTP/2 5xx`, a bare 500 to 504, `timed out` | `composer install` and `composer audit` in `php-ci.yaml` |
+| `RETRY_HELM_PUSH` | GHCR's `failed to perform "Tag"` and `: not found`, plus all of `RETRY_RATE_LIMIT` and `RETRY_NETWORK` | `actions/helm-chart-release` |
 
-`scripts/retry_test.sh` checks the patterns against the logs in `.github/testdata/retry` and
-runs `actions/gh-release` and `actions/docker-build` against a fake gh and docker.
+`scripts/retry_test.sh` checks the patterns against the logs in `.github/testdata/retry`. It runs
+`actions/gh-release`, `actions/docker-build` and `actions/helm-chart-release` against a fake gh,
+docker and helm.
 
 ### `scripts/repo-settings.sh`
 
