@@ -12,7 +12,15 @@ paths:
     ignore:
       # actionlint 1.7.x has not caught up with the job context's workflow identity properties
       - 'property "workflow_(sha|repository)" is not defined'
-  .github/workflows/php-*.yaml:
+  .github/workflows/php-ci.yaml:
+    ignore:
+      # actionlint 1.7.x has not caught up with the job context's workflow identity properties
+      - 'property "workflow_(sha|repository)" is not defined'
+  .github/workflows/php-release.yaml:
+    ignore:
+      # actionlint 1.7.x does not know the $/ self reference of a reusable workflow call
+      - 'reusable workflow call "\$/'
+  .github/workflows/semver-release.yaml:
     ignore:
       # actionlint 1.7.x has not caught up with the job context's workflow identity properties
       - 'property "workflow_(sha|repository)" is not defined'

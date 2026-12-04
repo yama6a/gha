@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for scripts/retry.sh and the docker-build and gh-release actions. Run from the repo root.
+# Tests for scripts/retry.sh and the docker-build, gh-release and helm-chart-release actions. Run from the repo root.
 set -euo pipefail
 
 # shellcheck source=scripts/retry.sh
@@ -37,6 +37,10 @@ composer-curl.log RETRY_NETWORK yes
 composer-502.log RETRY_NETWORK yes
 composer-advisory.log RETRY_NETWORK no
 docker-build-error.log RETRY_NETWORK no
+helm-push-tag.log RETRY_HELM_PUSH yes
+docker-429.log RETRY_HELM_PUSH yes
+docker-503.log RETRY_HELM_PUSH yes
+helm-push-denied.log RETRY_HELM_PUSH no
 TABLE
 
 # flaky prints the log $1 to stderr and exits with $2 on the first $3 calls, then succeeds.
@@ -198,6 +202,50 @@ release_case uploadfail 1
 
 release_case invalid 1
 if [ "$(grep -c '^release create' "$work/invalid/calls")" != 1 ]; then fail "gh-release invalid: a 422 must not be retried"; fi
+
+# A fake helm that records its calls in $STATE. HELM_SCENARIO picks what the first push does.
+cat > "$work/bin/helm" << 'HELM'
+#!/usr/bin/env bash
+set -euo pipefail
+echo "$*" >> "$STATE/calls"
+case "$1" in
+  package) touch "${!#}/demo-1.2.3.tgz" ;;
+  push)
+    if [ "$(grep -c '^push' "$STATE/calls")" = 1 ]; then
+      case "$HELM_SCENARIO" in
+        tag) cat .github/testdata/retry/helm-push-tag.log >&2; exit 1 ;;
+        denied) cat .github/testdata/retry/helm-push-denied.log >&2; exit 1 ;;
+      esac
+    fi
+    ;;
+esac
+HELM
+chmod +x "$work/bin/helm"
+
+chart_case() {
+  local scenario=$1 want_code=$2 want_pushes=$3 got_code=0
+  export STATE="$work/helm-$scenario" HELM_SCENARIO=$scenario
+  mkdir -p "$STATE"
+  PATH="$work/bin:$PATH" CHART=charts/demo VERSION=v1.2.3 OWNER=o ACTOR=bot GH_TOKEN=t \
+    bash .github/actions/helm-chart-release/push.sh > /dev/null 2>&1 || got_code=$?
+  if [ "$got_code" != "$want_code" ]; then fail "helm-chart-release $scenario: exit code $got_code, want $want_code"; fi
+  if [ "$(grep -c '^push' "$STATE/calls")" != "$want_pushes" ]; then
+    fail "helm-chart-release $scenario: $(grep -c '^push' "$STATE/calls") pushes, want $want_pushes"
+  fi
+}
+
+chart_case ok 0 1
+if ! grep -qx 'registry login ghcr.io -u bot --password-stdin' "$work/helm-ok/calls"; then
+  fail "helm-chart-release: no login to ghcr.io"
+fi
+if ! grep -q '^package charts/demo --version 1.2.3 --app-version v1.2.3 --destination ' "$work/helm-ok/calls"; then
+  fail "helm-chart-release: package got '$(grep '^package' "$work/helm-ok/calls")'"
+fi
+if ! grep -q '^push .*/demo-1.2.3.tgz oci://ghcr.io/o/charts$' "$work/helm-ok/calls"; then
+  fail "helm-chart-release: push got '$(grep '^push' "$work/helm-ok/calls")'"
+fi
+chart_case tag 0 2
+chart_case denied 1 1
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures failure(s)"
