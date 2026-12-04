@@ -103,7 +103,17 @@ jobs:
           # minutes watching them. The trade: this job goes green as soon as the merge is armed, so a
           # failure there leaves the PR open and silent. A forgotten open PR is a tag pinned at an old
           # version, so watch for them.
-          # On a re-run the checks may already be green, and GitHub rejects --auto when there is nothing
-          # left to wait for, so fall back to merging outright. Protection still blocks a red PR.
-          gh pr merge "$pr" --repo "$TARGET" --auto --squash --delete-branch \
-            || gh pr merge "$pr" --repo "$TARGET" --squash --delete-branch
+          # The checks may already be green, on a re-run or when the target skips CI for this path within
+          # a second. GitHub rejects --auto when there is nothing left to wait for, so fall back to
+          # merging outright. Protection still blocks a red PR.
+          # GitHub can merge and still report a failure, so each try checks the state first.
+          merge_pr() {
+            local state
+            state=$(gh pr view "$pr" --repo "$TARGET" --json state --jq .state) || return
+            if [ "$state" = MERGED ]; then
+              return
+            fi
+            gh pr merge "$pr" --repo "$TARGET" --auto --squash --delete-branch \
+              || gh pr merge "$pr" --repo "$TARGET" --squash --delete-branch
+          }
+          retry_run "$RETRY_GH_5XX|$RETRY_GH_GRAPHQL" "10 30" merge_pr
