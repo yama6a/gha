@@ -31,6 +31,8 @@ docker-503.log docker_patterns yes
 docker-build-error.log docker_patterns no
 gh-500.log RETRY_GH_5XX yes
 gh-422.log RETRY_GH_5XX no
+gh-403.log RETRY_GH_FORBIDDEN yes
+gh-422.log RETRY_GH_FORBIDDEN no
 gh-graphql.log RETRY_GH_GRAPHQL yes
 gh-422.log RETRY_GH_GRAPHQL no
 composer-curl.log RETRY_NETWORK yes
@@ -143,6 +145,10 @@ case "$1 $2" in
         echo 'HTTP 502: Bad Gateway (https://uploads.github.com/repos/o/r/releases/1/assets)' >&2
         exit 1
         ;;
+      forbidden:1)
+        echo 'HTTP 403: Resource not accessible by integration (https://api.github.com/repos/o/r/releases)' >&2
+        exit 1
+        ;;
       invalid:1)
         echo 'HTTP 422: Validation Failed (https://api.github.com/repos/o/r/releases)' >&2
         exit 1
@@ -199,6 +205,9 @@ if ! grep -qx "release upload 7 $work/app.phar --clobber" "$work/published/calls
 fi
 
 release_case uploadfail 1
+
+release_case forbidden 0
+if [ "$(grep -c '^release create' "$work/forbidden/calls")" != 2 ]; then fail "gh-release forbidden: want a second create"; fi
 
 release_case invalid 1
 if [ "$(grep -c '^release create' "$work/invalid/calls")" != 1 ]; then fail "gh-release invalid: a 422 must not be retried"; fi

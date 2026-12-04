@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# gh release create, tried up to three times on an HTTP 5xx. A failed create can still leave a
-# release or a draft behind, so every retry cleans up or finishes that first.
+# gh release create, tried up to three times on an HTTP 5xx or a 403 "Resource not accessible by
+# integration". A failed create can still leave a release or a draft behind, so every retry cleans
+# up or finishes that first.
 set -euo pipefail
 
 # shellcheck source=scripts/retry.sh
@@ -60,7 +61,7 @@ for wait in 5 15 ''; do
   code=0
   retry_capture "$log" gh release create "${args[@]}" || code=$?
   if [ "$code" -eq 0 ]; then exit 0; fi
-  if [ -z "$wait" ] || ! retry_matches "$RETRY_GH_5XX" "$log"; then exit "$code"; fi
+  if [ -z "$wait" ] || ! retry_matches "$RETRY_GH_5XX|$RETRY_GH_FORBIDDEN" "$log"; then exit "$code"; fi
   echo "::warning::gh release create failed with a transient error, trying again in ${wait}s" >&2
   sleep "$wait"
   delete_new_drafts

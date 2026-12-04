@@ -803,7 +803,7 @@ of `docker/build-push-action` do not exist here.
 
 ### `actions/gh-release`
 
-`gh release create` with up to three tries on an HTTP 5xx, 5 s and 15 s apart. A failed create
+`gh release create` with up to three tries on an HTTP 5xx or a 403 "Resource not accessible by integration", 5 s and 15 s apart. A failed create
 can leave a draft or even the finished release behind. Before each retry the action deletes the
 drafts with the same title and target that did not exist before the first try. When the release
 exists after all, it uploads only the missing files. The shared release workflows create their releases through it.
@@ -909,6 +909,7 @@ to. `GITHUB_TOKEN` can read public releases of any owner, also with only `conten
 | `RETRY_RATE_LIMIT` | `toomanyrequests`, `429 Too Many Requests`, `Rate exceeded` | `actions/docker-build` |
 | `RETRY_REGISTRY_5XX` | `500 Internal Server Error` to `504 Gateway Timeout` | `actions/docker-build` |
 | `RETRY_GH_5XX` | `HTTP 5xx` from gh | `gh` calls in the release workflows, `actions/gh-release` |
+| `RETRY_GH_FORBIDDEN` | `Resource not accessible by integration`, a 403 that GitHub sometimes returns with a valid token | `actions/gh-release` |
 | `RETRY_NETWORK` | `curl error`, `HTTP/2 5xx`, a bare 500 to 504, `timed out` | `composer install` and `composer audit` in `php-ci.yaml` |
 | `RETRY_HELM_PUSH` | GHCR's `failed to perform "Tag"` and `: not found`, plus all of `RETRY_RATE_LIMIT` and `RETRY_NETWORK` | `actions/helm-chart-release` |
 
