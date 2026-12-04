@@ -832,22 +832,35 @@ exists after all, it uploads only the missing files. The shared release workflow
 ### `actions/release-label`
 
 Fails a PR that does not carry exactly one of the labels `major`, `minor`, `patch`,
-`skip-release`, which `php-release.yaml` reads. No checkout needed. Keep the job name
-`release label`, which is the required context. Run it only on `pull_request`: a push carries
-no labels. Add `labeled` and `unlabeled` to the PR trigger types, so a label change re-runs it.
+`skip-release`, which `semver-release.yaml` reads. It also fails on any event other than
+`pull_request`, because only that event carries the labels. No checkout needed. Keep the job name
+`release label`, which is the required context.
+
+The job sits in the repo's PR workflow next to the other checks:
+
+- Add `labeled` and `unlabeled` to the trigger types, so a label change re-runs it.
+- Give each label event its own concurrency group. Otherwise a label change cancels the checks
+  of the last push.
+- A label change re-runs every job of the workflow, not only this one.
 
 ```yaml
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.event.action == 'synchronize' && 'sync' || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   release-label:
     name: release label
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-26.04-arm
     steps:
       - uses: yama6a/gha/.github/actions/release-label@v2
+
+  go:
+    uses: yama6a/gha/.github/workflows/go-ci.yaml@v2
 ```
 
 ### `actions/validate-renovate-config`

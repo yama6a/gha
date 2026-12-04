@@ -1,14 +1,19 @@
 name: Release label
-description: Fails a pull request that does not carry exactly one of the labels major, minor, patch, skip-release.
+description: Fails a pull request that does not carry exactly one of the labels major, minor, patch, skip-release, which semver-release.yaml reads.
 runs:
   using: composite
   steps:
     - name: Exactly one release label
       shell: bash
       env:
+        EVENT: ${{ github.event_name }}
         LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
       run: |
         set -euo pipefail
+        if [ "$EVENT" != pull_request ]; then
+          echo "::error::release-label reads the labels of a pull_request event, this run is a ${EVENT} event"
+          exit 1
+        fi
         picked=$(jq -r '.[]' <<< "$LABELS" | grep -x -E 'patch|minor|major|skip-release' || true)
         count=$(grep -c . <<< "$picked" || true)
         if [ "$count" -ne 1 ]; then
