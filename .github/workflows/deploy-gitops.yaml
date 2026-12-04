@@ -26,7 +26,7 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-26.04-arm
-    timeout-minutes: 10  # it does not wait for the target's CI, so this is just a hang guard
+    timeout-minutes: 10  # it waits at most 2 minutes for the target's CI, so this is just a hang guard
     permissions: {}  # nothing from the caller repo is needed; DEPLOY_TOKEN carries the rights
     env:
       # Not GITHUB_TOKEN: it cannot reach another repo at all, and a PR opened with it gets no CI
@@ -99,10 +99,10 @@ jobs:
           pr=$(retry_run "$RETRY_GH_5XX|$RETRY_GH_GRAPHQL" "10 30" open_pr)
           echo "PR: $pr"
 
-          # Queue the merge behind the target's required checks and stop, rather than burning runner
-          # minutes watching them. The trade: this job goes green as soon as the merge is armed, so a
-          # failure there leaves the PR open and silent. A forgotten open PR is a tag pinned at an old
-          # version, so watch for them.
+          # Queue the merge behind the target's required checks, rather than burning runner minutes
+          # watching them. The trade: when the checks take longer than the watch below, this job goes
+          # green with the merge only armed, so a failure there leaves the PR open and silent. A
+          # forgotten open PR is a tag pinned at an old version, so watch for them.
           # The checks may already be green, on a re-run or when the target skips CI for this path within
           # a second. GitHub rejects --auto when there is nothing left to wait for, so fall back to
           # merging outright. Protection still blocks a red PR.
@@ -117,3 +117,19 @@ jobs:
               || gh pr merge "$pr" --repo "$TARGET" --squash --delete-branch
           }
           retry_run "$RETRY_GH_5XX|$RETRY_GH_GRAPHQL" "10 30" merge_pr
+
+          # GitHub sometimes keeps an armed PR open after its required checks pass. offgrid-private
+          # #2147 to #2151 stayed open and CLEAN for 20 minutes. So watch the PR for 2 minutes and merge
+          # it outright once it is CLEAN. A PR whose checks still run after that stays armed.
+          for _ in 1 2 3 4 5 6 7 8; do
+            sleep 15
+            status=$(gh pr view "$pr" --repo "$TARGET" --json state,mergeStateStatus \
+              --jq '.state + " " + .mergeStateStatus') || continue
+            case "$status" in
+              MERGED*) break ;;
+              "OPEN CLEAN")
+                retry_run "$RETRY_GH_5XX|$RETRY_GH_GRAPHQL" "10 30" merge_pr
+                break
+                ;;
+            esac
+          done

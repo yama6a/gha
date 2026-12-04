@@ -458,8 +458,10 @@ check enforces that, and a repo that uses it sets `labels: ["patch"]` in its `re
 
 ### `deploy-gitops.yaml`
 
-Bumps an image tag in a GitOps repo's `values.yaml`, opens a PR, arms auto-merge. Caller example
-above. Needs a `DEPLOY_TOKEN` secret with write access to the target repo.
+Bumps an image tag in a GitOps repo's `values.yaml`, opens a PR, arms auto-merge. GitHub sometimes
+leaves an armed PR open after its checks pass, so the job watches the PR for 2 minutes and merges it
+outright once it is clean. Caller example above. Needs a `DEPLOY_TOKEN` secret with write access to
+the target repo.
 
 | input | default |
 |---|---|
