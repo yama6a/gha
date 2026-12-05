@@ -21,7 +21,7 @@ while read -r fixture line message; do
 done << 'TABLE'
 workflow-env.yaml 3 GITHUB_TOKEN in workflow-level env. Move it to the env of the step that uses it.
 job-env.yaml 6 GITHUB_TOKEN in job-level env. Move it to the env of the step that uses it.
-third-party-with.yaml 9 GITHUB_TOKEN passed to third-party action aquasecurity/trivy-action.
+third-party-with.yaml 9 GITHUB_TOKEN passed to third-party action some-owner/some-action.
 third-party-env.yaml 8 GITHUB_TOKEN passed to third-party action some-owner/some-action.
 third-party-workflow.yaml 6 GITHUB_TOKEN passed to third-party reusable workflow some-owner/workflows.
 composite.yaml 12 GITHUB_TOKEN passed to third-party action some-owner/some-action.
