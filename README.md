@@ -249,7 +249,7 @@ jobs:
 
 hadolint, next integer version, optional `build-command`, multi-arch image to GHCR with provenance
 and SBOM, signed attestation (public repos only), GitHub release.
-Outputs `version`. It does not scan the image. `image-scan.yaml` does that after the build.
+Outputs `version`. It does not scan the image. [ORG_CONVENTIONS.md](ORG_CONVENTIONS.md#images) says why.
 
 ```yaml
 permissions:
@@ -360,41 +360,6 @@ Inputs: `dockerfile`, `context`, `build-args`, `version`, and `platforms` as a
 JSON array of `{platform, runner}` (default amd64 on `ubuntu-latest`, arm64 on `ubuntu-24.04-arm`).
 Every release also moves `latest`. `registry-cache: true` keeps a layer cache per architecture in
 the image's GHCR package, under the tag `buildcache-<os>-<arch>`.
-
-### `image-scan.yaml`
-
-Trivy over released images, apart from the build. A new CVE fails this run, and the
-GitHub Actions workflow failed alert fires for `image-scan.yaml`. The deploy has already run.
-The caller starts it in a workflow of its own, after its build workflow passed on the default branch:
-
-```yaml
-name: image-scan
-
-on:
-  workflow_run:  # zizmor: ignore[dangerous-triggers] the build runs on push to main only, and the scan checks out main
-    workflows: [build-and-push]
-    types: [completed]
-    branches: [main]
-
-permissions: {}
-
-jobs:
-  scan:
-    if: github.event.workflow_run.conclusion == 'success'
-    uses: yama6a/gha/.github/workflows/image-scan.yaml@v2
-    permissions:
-      contents: read  # reads .trivyignore of a private repo
-      packages: read  # pulls a private image
-```
-
-The workflow scans every platform in each tag's manifest list in one job named `scan`.
-The job fails after it has scanned every target, and it lists the failing targets in its log and job summary.
-It reads `.trivyignore` and `.trivyignore.rego` from the default branch. A failed run reruns with `gh run rerun <id> --failed`.
-
-| input | default |
-|---|---|
-| `tags` | `latest`; space- or newline-separated tags of `ghcr.io/<repo>`, for example `latest whisper` for a release with `tag-suffix: -whisper` |
-| `skip-dirs` | none; comma-separated image paths Trivy skips |
 
 ### `semver-release.yaml`
 
@@ -588,67 +553,6 @@ finding still fails the step.
   # with:
   #   dockerfiles: .build/Dockerfile   # default discovers Dockerfile* recursively
 ```
-
-### `actions/trivy-scan`
-
-Pinned Trivy over one image, or over a list of image and platform pairs. It fails on HIGH and CRITICAL findings that have a fixed version.
-The binary is cached in the Actions cache. The download of the binary from GitHub and of the
-vulnerability database each get three tries in about a minute. When either still fails, the action
-skips the scan with a warning. The database downloads once, however many targets there are.
-The action scans every target even after one fails, then fails and lists the failing targets in the log
-and in the job summary. `image-scan.yaml` runs it.
-Renovate bumps `TRIVY_VERSION` in the action.
-
-A caller can accept a finding in `.trivyignore` at the repo root, one CVE id per line with the
-reason after a `#`. Use it only when no released package or base image clears the finding.
-
-When every new advisory for one package needs a new id, put a Rego policy in `.trivyignore.rego` at
-the repo root instead. The action passes it to Trivy as `--ignore-policy`. Each finding is the
-policy's `input`, with fields such as `PkgName`, `PkgPath` and `InstalledVersion`. The package must be
-`trivy` and the rule `ignore`. The example drops every tar 7 finding in the npm that Node bundles:
-
-```rego
-package trivy
-
-import rego.v1
-
-default ignore := false
-
-ignore if {
-	input.PkgName == "tar"
-	startswith(input.InstalledVersion, "7.")
-	regex.match(`^opt/nvm/versions/node/v[0-9.]+/lib/node_modules/npm/node_modules/tar/package\.json$`, input.PkgPath)
-}
-```
-
-The action does not warn when the policy matches nothing, so say in the policy when to remove it.
-
-When `.trivyignore` exists, the action scans each target a second time with `--show-suppressed`.
-It prints a `::warning::` for each id that no target needs any more, such as
-`CVE-2026-140252 is in .trivyignore but no scanned target needs it. Drop the entry`.
-GitHub shows at most 10 warnings per step as annotations. The job log holds all of them.
-
-For a private image, log in with `docker/login-action` earlier in the same job. Trivy reads that
-login from the Docker config and sends it only to the registry it belongs to. Do not set
-`TRIVY_USERNAME` and `TRIVY_PASSWORD`: Trivy sends those to every registry it contacts, and that
-includes the `mirror.gcr.io` copy of its vulnerability database.
-
-```yaml
-- uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0, only for a private image
-  with:
-    registry: ghcr.io
-    username: ${{ github.actor }}
-    password: ${{ secrets.GITHUB_TOKEN }}
-- uses: yama6a/gha/.github/actions/trivy-scan@v2
-  with:
-    image-ref: ghcr.io/owner/repo:1
-```
-
-| input | default |
-|---|---|
-| `image-ref` | none; one image by tag or digest. Set this or `targets` |
-| `targets` | none; newline-separated lines of `<image-ref> <platform>`, for example `ghcr.io/owner/repo:1 linux/arm64` |
-| `skip-dirs` | none; comma-separated image paths Trivy skips |
 
 ### `actions/workflow-security`
 

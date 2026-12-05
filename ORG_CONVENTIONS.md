@@ -153,9 +153,22 @@ them report on a PR, so the PR sits pending forever.
   image is where reproducibility comes from; DL3006 (untagged `FROM`) ignored because the
   image-builder repos take the base as a build arg on purpose.
 - every image goes through `docker-build-release.yaml@v2`, or the multiarch variant when the build
-  cannot run under QEMU: hadolint, build with provenance and SBOM, trivy scan that fails on fixable
-  HIGH and CRITICAL findings, signed attestation (public repos only; private needs Enterprise
-  Cloud), GitHub release.
+  cannot run under QEMU: hadolint, build with provenance and SBOM, signed attestation (public repos
+  only; private needs Enterprise Cloud), GitHub release.
+- no container image scanning in CI. Every scan failure was a CVE in a base image or a bundled
+  tool that only an upstream release fixes. Each one ended as an ignore entry and an alert nobody
+  could act on. Examples:
+  - 2026-12-04: bolan-fe failed on 2 OpenSSL CVEs in the distroless base image. Distroless
+    rebuilt the image later.
+  - 2026-12-05: claudetainer failed on 36 tar CVEs inside the dependencies of renovate.
+- these cover the risk instead:
+  - Renovate bumps base image digests daily.
+  - Alpine images run `apk upgrade` at build.
+  - govulncheck and npm audit check the dependencies of the repo in CI.
+  - a weekly Claude job reviews the open Renovate PRs, so a base image that stops updating gets
+    noticed.
+- the cost: a CVE in a base image stays until upstream ships a fix and Renovate bumps the digest.
+  No alert fires in between.
 - the caller grants `contents: write`, `packages: write`, `id-token: write`,
   `attestations: write`; a `deploy` job in the same file gets `permissions: {}`.
 - release versions are integers. A repo that derives its own version passes `version`.
