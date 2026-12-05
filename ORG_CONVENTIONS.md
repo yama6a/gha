@@ -42,6 +42,19 @@ Applied by `scripts/repo-settings.sh`, not by hand.
 Never require a conditional job, a single matrix shard, or a job from a push-only workflow: none of
 them report on a PR, so the PR sits pending forever.
 
+## CI runs and caches
+
+- CI runs on PRs only. A merge to main runs only the build or release workflow.
+- A PR reads Actions caches only from its own branch and from main. So main saves them through a weekly
+  `warm-cache.yaml` (go-ci `mode: warm-cache`). gooodlet-desktop does the same inside its own `ci.yaml`.
+- The race detector runs weekly in `race.yaml`, not in PR CI, because it costs too much.
+
+| question | answer |
+|---|---|
+| Why not save on every merge? | A workflow cannot skip a run by itself. A merge trigger bills at least 1 minute per merge, even when it only checks for the cache. |
+| Why not monthly? | A Go version bump makes the build cache useless until the next warm run. GitHub deletes a cache that no run used for 7 days. |
+| Why is a week-old cache enough? | A cold run is slow because it downloads and compiles the dependencies. A PR recompiles only the packages that changed since. |
+
 ## Releases
 
 - every semver repo releases through `semver-release.yaml@v2` on each merge to the default branch:
