@@ -47,6 +47,10 @@ them report on a PR, so the PR sits pending forever.
 - CI runs on PRs only. A merge to main runs only the build or release workflow.
 - A PR reads Actions caches only from its own branch and from main. So main saves them through a weekly
   `warm-cache.yaml` (go-ci `mode: warm-cache`). gooodlet-desktop does the same inside its own `ci.yaml`.
+- The Go warm run is on Thursday, shortly after 00:00 UTC. The golangci-lint cache key holds the number of
+  7-day periods since 1970-01-01, so it changes every Thursday at 00:00 UTC. A Monday run would leave PRs
+  without a lint cache from Thursday on. A lint hit takes 3 to 4 s and a miss takes 25 to 85 s.
+- PHP is not cached. A Composer cache saves about 1 s and costs about as much to restore.
 - node-ci and docker-build-release do not cache the npm store. A restore saves under 5 s of `npm ci`,
   and a large store restores slower than `npm ci` runs.
 - The race detector runs weekly in `race.yaml`, not in PR CI, because it costs too much.
@@ -55,7 +59,7 @@ them report on a PR, so the PR sits pending forever.
 |---|---|
 | Why not save on every merge? | A workflow cannot skip a run by itself. A merge trigger bills at least 1 minute per merge, even when it only checks for the cache. |
 | Why not monthly? | A Go version bump makes the build cache useless until the next warm run. GitHub deletes a cache that no run used for 7 days. |
-| Why is a week-old cache enough? | A cold run is slow because it downloads and compiles the dependencies. A PR recompiles only the packages that changed since. |
+| Why warm at all, and why is a week-old cache enough? | Measured on 2026-12-06: a fresh cache cuts a PR run by more than half (smm-api 7 to 3 min, bolan-api 6.5 to 2 min). Real PR runs over a week average about 4.3 min, because a dependency bump such as gokit invalidates most of the build cache. The net saving is still about 90 to 300 billed minutes per repo per month, after the warm runs' own 13 to 17. |
 
 ## Releases
 
