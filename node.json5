@@ -22,6 +22,14 @@
       "allowedVersions": "<7.0.0"
     },
     {
+      // Repos override cross-spawn to 7.1.2 to patch GHSA-ghv9-86vm-4v8m under @hey-api/openapi-ts.
+      // cross-spawn 8 drops the `sync` export that @hey-api/shared 0.5.0 imports, so openapi-ts fails
+      // at start. Lift this once a @hey-api/shared release supports cross-spawn 8.
+      "description": "@hey-api/shared imports the cross-spawn 7 API",
+      "matchPackageNames": ["cross-spawn"],
+      "allowedVersions": "<8.0.0"
+    },
+    {
       "description": ".nvmrc is the single source of the Node version",
       "matchDepTypes": ["engines"],
       "enabled": false
