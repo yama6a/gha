@@ -200,29 +200,13 @@ jobs:
 | input | default |
 |---|---|
 | `shards` | `[1, 2]`; a JSON array, one job per shard |
-| `runner` | `ubuntu-24.04-arm`; must match the warm-cache caller, the cache key includes the arch |
+| `runner` | `ubuntu-24.04-arm` |
 | `working-directory` | `.` |
 | `build-artifact-paths` | `.next`, `!.next/cache`, `!.next/standalone`; the `upload-build` paths given to node-ci. The first non-`!` line is the download target |
 | `browser` | `chromium` |
-| `warm-cache` | `false`; run only the cache-priming job |
 
-PR caches are private to their PR, so the caller also warms the default-branch cache:
-
-```yaml
-# .github/workflows/warm-cache.yaml
-on:
-  push:
-    branches: [main]
-    paths: ['package-lock.json']
-concurrency:
-  group: warm-cache
-  cancel-in-progress: true
-jobs:
-  warm:
-    uses: yama6a/gha/.github/workflows/playwright-e2e.yaml@v2
-    with:
-      warm-cache: true
-```
+It caches neither the npm store nor the browsers. Each restore costs as much as the install it
+replaces. Every shard runs `npm ci` and `npx playwright install <browser> --with-deps`.
 
 ### `docker-build-release.yaml`
 

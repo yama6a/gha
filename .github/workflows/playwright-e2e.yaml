@@ -1,9 +1,8 @@
 name: Playwright E2E (reusable)
 
 # Runs the Playwright suite sharded across parallel runners, against the build that node-ci.yaml
-# uploaded earlier in the same run as artifact node-build. Called a second way with warm-cache: true
-# from a push workflow on the default branch, which populates the npm and browser caches that PRs
-# restore from.
+# uploaded earlier in the same run as artifact node-build. It caches neither the npm store nor the
+# browsers: each restore costs as much as the install it replaces.
 
 on:
   workflow_call:
@@ -13,7 +12,7 @@ on:
         type: string
         default: '[1, 2]'
       runner:
-        description: Must match the warm-cache caller, the cache key includes runner.arch
+        description: Runner label for the shard jobs
         type: string
         default: ubuntu-24.04-arm
       working-directory:
@@ -32,14 +31,9 @@ on:
       browser:
         type: string
         default: chromium
-      warm-cache:
-        description: Run only the cache-warming job, skip the suite
-        type: boolean
-        default: false
 
 jobs:
   test:
-    if: ${{ !inputs.warm-cache }}
     name: e2e shard ${{ matrix.shard }}/${{ strategy.job-total }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 15
@@ -60,15 +54,6 @@ jobs:
         with:
           node-version-file: ${{ inputs.working-directory }}/.nvmrc
 
-      # Restore only: a shard never saves, four of them uploading the same key was pure overhead.
-      - name: Restore the npm store
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}/package-lock.json', inputs.working-directory)) }}
-          restore-keys: |
-            npm-${{ runner.os }}-${{ runner.arch }}-
-
       - name: Install dependencies
         run: npm ci
 
@@ -86,31 +71,10 @@ jobs:
           name: node-build
           path: ${{ steps.output.outputs.path }}
 
-      # The browser build depends only on @playwright/test. Keying on the lockfile missed on every
-      # Renovate PR even when Playwright had not moved.
-      - name: Resolve the Playwright version
-        id: pw-version
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-
-      - name: Restore the Playwright browsers
-        id: pw-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          # No restore-keys: a partial match hands you the wrong browser build.
-          key: pw-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw-version.outputs.version }}
-
       - name: Install the Playwright browsers
-        if: steps.pw-cache.outputs.cache-hit != 'true'
         env:
           BROWSER: ${{ inputs.browser }}
         run: npx playwright install "$BROWSER" --with-deps
-
-      - name: Install the Playwright system deps
-        if: steps.pw-cache.outputs.cache-hit == 'true'
-        env:
-          BROWSER: ${{ inputs.browser }}
-        run: npx playwright install-deps "$BROWSER"
 
       - name: Run the suite
         env:
@@ -139,7 +103,7 @@ jobs:
     # Branch protection pins this one stable context, so changing shards cannot strand a
     # required check that never reports.
     name: e2e
-    if: ${{ always() && !inputs.warm-cache }}
+    if: ${{ always() }}
     needs: test
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -148,65 +112,3 @@ jobs:
         run: |
           echo "shards: ${{ needs.test.result }}"
           [ "${{ needs.test.result }}" = success ]
-
-  warm:
-    if: ${{ inputs.warm-cache }}
-    name: warm the caches
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: ${{ inputs.working-directory }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
-        with:
-          node-version-file: ${{ inputs.working-directory }}/.nvmrc
-
-      - name: Restore the npm store
-        id: npm-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}/package-lock.json', inputs.working-directory)) }}
-          restore-keys: |
-            npm-${{ runner.os }}-${{ runner.arch }}-
-
-      - name: Install dependencies
-        run: npm ci
-
-      # Never from a pull_request: that scope is readable by the one PR and nothing after it.
-      - name: Save the npm store
-        if: github.event_name != 'pull_request' && steps.npm-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.npm
-          key: ${{ steps.npm-cache.outputs.cache-primary-key }}
-
-      - name: Resolve the Playwright version
-        id: pw-version
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-
-      - name: Restore the Playwright browsers
-        id: pw-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: pw-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw-version.outputs.version }}
-
-      - name: Download the browsers
-        if: steps.pw-cache.outputs.cache-hit != 'true'
-        env:
-          BROWSER: ${{ inputs.browser }}
-        run: npx playwright install "$BROWSER"
-
-      - name: Save the Playwright browsers
-        if: github.event_name != 'pull_request' && steps.pw-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ steps.pw-cache.outputs.cache-primary-key }}

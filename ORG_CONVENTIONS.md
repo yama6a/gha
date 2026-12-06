@@ -53,6 +53,9 @@ them report on a PR, so the PR sits pending forever.
 - PHP is not cached. A Composer cache saves about 1 s and costs about as much to restore.
 - node-ci and docker-build-release do not cache the npm store. A restore saves under 5 s of `npm ci`,
   and a large store restores slower than `npm ci` runs.
+- playwright-e2e caches neither the npm store nor the Playwright browsers. Measured on 2026-12-06 in
+  bolan-fe, the npm restore took 22 to 26 s and saved about 2 s of `npm ci`. The browser restore saved 0 to
+  3 s, because the apt packages install either way.
 - The race detector runs weekly in `race.yaml`, not in PR CI, because it costs too much.
 - go-ci runs `go test -count=1`, so Go's test result cache is off. A result is reused only when the test
   binary is identical, and main changes too often for that. A week-old cache saved 2 to 5 s per PR run.
@@ -151,8 +154,7 @@ them report on a PR, so the PR sits pending forever.
 - `uses: yama6a/gha/.github/workflows/node-ci.yaml@v2` on `pull_request` only.
 - a high or critical npm audit advisory no released version can clear goes in
   `.npm-audit-ignore`, one GHSA id per line, reason after a `#`.
-- Playwright through `playwright-e2e.yaml@v2`, with a caller-side `.github/workflows/warm-cache.yaml`
-  that fills the shared npm and browser cache.
+- Playwright through `playwright-e2e.yaml@v2`.
 - The e2e job runs on the node job's build. The node job passes `upload-build`, and the e2e job
   has `needs: node`.
 - serving image and framework are per project.
