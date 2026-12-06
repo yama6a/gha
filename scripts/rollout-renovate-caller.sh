@@ -4,24 +4,32 @@ set -euo pipefail
 # repo | default branch | allowed-commands (chart-lock, or empty)
 REPOS='
 airlock                     | main   |
+alerts-api                  | main   |
+alerts-fe                   | main   |
 bolan-admin-fe              | master |
 bolan-api                   | main   |
 bolan-fe                    | master |
 claudetainer                | main   |
 codarr                      | main   |
 gha-status-exporter         | main   |
-gooodlet-admin-fe           | main   |
 go-glyph-ocr                | main   |
+gokit                       | main   |
+gooodlet-admin-fe           | main   |
+gooodlet-api                | main   |
+gooodlet-desktop            | main   |
+gooodlet-fe                 | main   |
 longhorn-replica-affinity   | main   |
 offgrid                     | main   | chart-lock
 offgrid-private             | main   | chart-lock
-php-glyph-ocr               | main   |
 pgsandbox                   | main   |
+php-glyph-ocr               | main   |
 pi5-k8s-sample-app          | main   |
 pontiki-website             | main   |
 praxis                      | main   |
 smartctl-exporter-multiarch | main   |
+smm-api                     | main   |
 smm-bench                   | main   |
+smm-fe                      | main   |
 subtitle-toolbox            | master |
 subtitle-toolbox-go         | main   |
 tagesschau-reader           | main   |
