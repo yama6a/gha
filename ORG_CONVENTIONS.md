@@ -54,6 +54,8 @@ them report on a PR, so the PR sits pending forever.
 - node-ci and docker-build-release do not cache the npm store. A restore saves under 5 s of `npm ci`,
   and a large store restores slower than `npm ci` runs.
 - The race detector runs weekly in `race.yaml`, not in PR CI, because it costs too much.
+- go-ci runs `go test -count=1`, so Go's test result cache is off. A result is reused only when the test
+  binary is identical, and main changes too often for that. A week-old cache saved 2 to 5 s per PR run.
 
 | question | answer |
 |---|---|
