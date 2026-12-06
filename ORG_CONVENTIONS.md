@@ -131,7 +131,7 @@ them report on a PR, so the PR sits pending forever.
 ## Frontend
 
 - npm only, `package-lock.json` committed.
-- `.nvmrc` holds `24` and is the only place the Node version is written: no `engines.node`, no
+- `.nvmrc` holds `26` and is the only place the Node version is written: no `engines.node`, no
   `node-version` workflow input.
 - these scripts all exist, set to `"exit 0"` where the repo has nothing to do:
   `generate`, `lint`, `format:check`, `typecheck`, `test`, `build`.
