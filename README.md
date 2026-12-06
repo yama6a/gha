@@ -142,10 +142,9 @@ jobs:
 | `build-env` | none; newline `KEY=VALUE`, exported for the build step only |
 | `upload-build` | none; upload-artifact paths, relative to the repo root. When set, the build output goes up as artifact `node-build` for `playwright-e2e.yaml` |
 | `runner` | `ubuntu-24.04-arm` |
-| `warm-cache` | `false`; `true` runs only `npm ci` and saves the npm store |
 
-The caller runs `node-ci` on `pull_request` only. It does not warm the npm store, because restoring
-it saves under 5 s.
+The caller runs `node-ci` on `pull_request` only. `node-ci` does not cache the npm store, because
+a restore saves under 5 s of `npm ci`.
 
 ### `php-ci.yaml`
 
@@ -263,7 +262,7 @@ All four permissions are required; a reusable job gets only what the caller gran
 | `context` | `.` |
 | `platforms` | `linux/amd64,linux/arm64` |
 | `build-command` | none; runs on the runner before the build, with the tools `toolchain` picks |
-| `toolchain` | `node`; Node from `.nvmrc` and the npm store. `go` gives Go from `go.mod` and go-ci's caches, read-only |
+| `toolchain` | `node`; Node from `.nvmrc`. `go` gives Go from `go.mod` and go-ci's caches, read-only |
 | `runner` | `ubuntu-latest`; a `go` caller passes `ubuntu-26.04-arm` |
 | `build-args` | none; newline `KEY=VALUE`. The workflow adds `VERSION=<release version>`, `COMMIT=<full commit sha>` and `BUILD_TIME=<RFC 3339 UTC>` before them, so a line with the same key here wins |
 | `version` | none; use this string instead of the integer counter |

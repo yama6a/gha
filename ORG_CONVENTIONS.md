@@ -47,7 +47,8 @@ them report on a PR, so the PR sits pending forever.
 - CI runs on PRs only. A merge to main runs only the build or release workflow.
 - A PR reads Actions caches only from its own branch and from main. So main saves them through a weekly
   `warm-cache.yaml` (go-ci `mode: warm-cache`). gooodlet-desktop does the same inside its own `ci.yaml`.
-- npm caches are not warmed. Restoring one saves under 5 s, and a large one restores slower than `npm ci`.
+- node-ci and docker-build-release do not cache the npm store. A restore saves under 5 s of `npm ci`,
+  and a large store restores slower than `npm ci` runs.
 - The race detector runs weekly in `race.yaml`, not in PR CI, because it costs too much.
 
 | question | answer |
