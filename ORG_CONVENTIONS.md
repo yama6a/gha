@@ -44,7 +44,7 @@ them report on a PR, so the PR sits pending forever.
 
 ## CI runs and caches
 
-- CI runs on PRs only. A merge to main runs only the build or release workflow.
+- CI runs on PRs against the default branch only. A merge to main runs only the build or release workflow.
 - A PR reads Actions caches only from its own branch and from main. So main saves them through a weekly
   `warm-cache.yaml` (go-ci `mode: warm-cache`). gooodlet-desktop does the same inside its own `ci.yaml`.
 - The Go warm run is on Thursday, shortly after 00:00 UTC. The golangci-lint cache key holds the number of
@@ -59,6 +59,8 @@ them report on a PR, so the PR sits pending forever.
 - The race detector runs weekly in `race.yaml`, not in PR CI, because it costs too much.
 - go-ci runs `go test -count=1`, so Go's test result cache is off. A result is reused only when the test
   binary is identical, and main changes too often for that. A week-old cache saved 2 to 5 s per PR run.
+- offgrid-private and offgrid save the Helm chart dependency cache on a push to main that changes a chart.
+  The key changes with each chart bump, so a weekly run would miss it. The cache saves about 47 s per PR run.
 
 | question | answer |
 |---|---|
