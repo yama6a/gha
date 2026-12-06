@@ -17,7 +17,7 @@ on:
         type: string
         default: ''
       toolchain:
-        description: node gives the build-command Node from .nvmrc and the npm store. go gives it Go from go.mod and a read-only restore of go-ci's caches
+        description: node gives the build-command Node from .nvmrc. go gives it Go from go.mod and a read-only restore of go-ci's caches
         type: string
         default: node
       runner:
@@ -144,16 +144,6 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      - name: Restore the npm store
-        if: inputs.build-command != '' && inputs.toolchain == 'node'
-        id: npm-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
-          restore-keys: |
-            npm-${{ runner.os }}-${{ runner.arch }}-
-
       - name: Set up Go
         if: inputs.build-command != '' && inputs.toolchain == 'go'
         id: go
@@ -183,14 +173,6 @@ jobs:
         if: inputs.build-command != ''
         # The input is a shell command by contract, so it has to run as code.
         run: ${{ inputs.build-command }}  # zizmor: ignore[template-injection] the caller writes this command
-
-      # Same guard as the restore: its outputs are empty when it was skipped.
-      - name: Save the npm store
-        if: inputs.build-command != '' && inputs.toolchain == 'node' && steps.npm-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.npm
-          key: ${{ steps.npm-cache.outputs.cache-primary-key }}
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
