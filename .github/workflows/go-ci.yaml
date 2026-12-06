@@ -7,6 +7,10 @@ on:
         description: check runs every check, race runs only the race tests, warm-cache fills the caches PRs read
         type: string
         default: check
+      save-pr-cache:
+        description: test only, save the Go caches from a pull_request run into that PR's scope
+        type: boolean
+        default: false
 
 jobs:
   check:
@@ -148,11 +152,20 @@ jobs:
         if: inputs.mode == 'check'
         run: go vet ./...
 
-      # The restore step brings back GOCACHE, so without -count=1 go test serves cached results.
+      # Go keys a cached test result on the mtime and size of each module file the test opened.
+      # A checkout gives every file a new mtime, so derive it from the git blob hash instead.
+      - name: Pin file mtimes to their content
+        if: inputs.mode != 'race' && (inputs.mode == 'check' || steps.gocache.outputs.cache-hit != 'true')
+        run: |
+          set -euo pipefail
+          git ls-files -s -z | perl -0ne 'chomp; /^\d+ ([0-9a-f]+) \d\t(.*)$/s or next; $t = 946684800 + hex(substr($1, 0, 7)); utime $t, $t, $2'
+          find . -path ./.git -prune -o -path ./.gha -prune -o -type d -exec touch -d @946684800 {} +
+
       # The race runtime sleeps 1s at exit of every test binary to catch races in goroutines
       # still running; with 60 packages that is a minute of CI, so it is off here.
+      # warm-cache runs the tests too, so its cache holds the results PR runs reuse.
       - name: Run go test
-        if: inputs.mode != 'warm-cache'
+        if: inputs.mode != 'warm-cache' || steps.gocache.outputs.cache-hit != 'true'
         env:
           GORACE: atexit_sleep_ms=0
           MODE: ${{ inputs.mode }}
@@ -161,7 +174,7 @@ jobs:
           if [ "$MODE" = race ]; then
             go test ./... -race -count=1
           else
-            go test ./... -count=1 -coverprofile=cover.out
+            go test ./... -coverprofile=cover.out
           fi
 
       - name: Coverage summary
@@ -181,13 +194,6 @@ jobs:
       - name: Build
         if: inputs.mode == 'warm-cache' && steps.gocache.outputs.cache-hit != 'true'
         run: go build ./...
-
-      # -c compiles without running anything. -run '^$' would still run a TestMain. The flags match
-      # the check mode's tests, which never race, so PR runs hit these entries. /dev/null,
-      # because two packages of one name cannot both write into an -o directory.
-      - name: Build the test binaries
-        if: inputs.mode == 'warm-cache' && steps.gocache.outputs.cache-hit != 'true'
-        run: go test -c -cover -o /dev/null ./...
 
       # Every Go repo here ships a multi-arch image, and CI runs on one arch, so a
       # compile error on the other would first surface at release time. The flags equal the
@@ -214,12 +220,12 @@ jobs:
 
       # Go bumps an entry's mtime on use, so this keeps only what this run touched.
       - name: Trim the Go build cache to what this run used
-        if: inputs.mode != 'race' && github.event_name != 'pull_request' && steps.gocache.outputs.cache-hit != 'true'
+        if: inputs.mode != 'race' && (github.event_name != 'pull_request' || inputs.save-pr-cache) && steps.gocache.outputs.cache-hit != 'true'
         run: find "$(go env GOCACHE)" -type f -mmin +90 -delete
 
       # Never from a pull_request: that scope is readable by the one PR and nothing after it.
       - name: Save the Go caches
-        if: inputs.mode != 'race' && github.event_name != 'pull_request' && steps.gocache.outputs.cache-hit != 'true'
+        if: inputs.mode != 'race' && (github.event_name != 'pull_request' || inputs.save-pr-cache) && steps.gocache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: |
