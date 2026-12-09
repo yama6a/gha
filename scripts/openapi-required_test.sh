@@ -32,6 +32,7 @@ done << 'TABLE'
 .components.schemas.Rate.oneOf[0].required #/components/schemas/Rate/oneOf/0: value
 .components.schemas.Owner.required #/components/schemas/Owner: name
 .components.schemas.BankAddedEvent.required #/components/schemas/BankAddedEvent: id
+.components.schemas.Problem.required #/components/schemas/Problem: type
 TABLE
 
 if [ "$failures" -gt 0 ]; then
