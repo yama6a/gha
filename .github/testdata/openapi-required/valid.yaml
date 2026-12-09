@@ -1,0 +1,135 @@
+# Every response property is required. scripts/openapi-required_test.sh drops one required entry
+# at a time and expects the check to name that schema.
+openapi: 3.1.0
+info:
+  title: openapi-required fixture
+  version: "1"
+paths:
+  /banks:
+    get:
+      responses:
+        "200":
+          description: The banks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BankList'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BankCreate'
+      responses:
+        "201":
+          description: The new bank.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    type: string
+webhooks:
+  bank.added:
+    post:
+      requestBody:
+        $ref: '#/components/requestBodies/BankAdded'
+      responses:
+        "200":
+          description: Any 2xx acknowledges the delivery.
+components:
+  requestBodies:
+    BankAdded:
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BankAddedEvent'
+  responses:
+    Problem:
+      description: A problem.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    BankList:
+      type: object
+      required: [banks]
+      properties:
+        banks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Bank'
+    Bank:
+      allOf:
+        - $ref: '#/components/schemas/BankBase'
+        - type: object
+          required: [rates, owner]
+          properties:
+            rates:
+              type: object
+              additionalProperties:
+                $ref: '#/components/schemas/Rate'
+            owner:
+              anyOf:
+                - $ref: '#/components/schemas/Owner'
+                - type: "null"
+    BankBase:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+    Rate:
+      oneOf:
+        - type: object
+          required: [value]
+          properties:
+            value:
+              type: number
+        - type: object
+          required: [reason]
+          properties:
+            reason:
+              type: string
+    Owner:
+      type: object
+      required: [name, banks]
+      properties:
+        name:
+          type: string
+        banks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Bank'
+    BankAddedEvent:
+      type: object
+      required: [id, at]
+      properties:
+        id:
+          type: string
+        at:
+          type: string
+          format: date-time
+    # Only a request body uses it, so note may stay optional.
+    BankCreate:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        note:
+          type: string
+    # The script skips Problem, so detail may stay optional.
+    Problem:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+        detail:
+          type: string

@@ -7,6 +7,10 @@ on:
         description: check runs every check, race runs only the race tests, warm-cache fills the caches PRs read
         type: string
         default: check
+      openapi-required:
+        description: in check mode, fail when a response schema in a tracked openapi.yaml has a property outside required
+        type: boolean
+        default: false
 
 jobs:
   check:
@@ -94,6 +98,7 @@ jobs:
             .github/actions/workflow-security
             .github/actions/validate-renovate-config
             scripts/govulncheck.sh
+            scripts/openapi-required.sh
             scripts/retry.sh
           sparse-checkout-cone-mode: false  # cone mode selects directories, not single files
 
@@ -104,6 +109,10 @@ jobs:
       - name: Validate the Renovate config
         if: inputs.mode == 'check'
         uses: ./.gha/.github/actions/validate-renovate-config
+
+      - name: Response properties are required
+        if: inputs.mode == 'check' && inputs.openapi-required
+        run: .gha/scripts/openapi-required.sh
 
       - name: Install golangci-lint
         if: inputs.mode != 'race'
