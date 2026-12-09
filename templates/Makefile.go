@@ -1,14 +1,15 @@
 GO_LINT_CONFIG     ?= .build/golangci.yaml
 CANONICAL_LINT_URL := https://raw.githubusercontent.com/yama6a/gha/v2/.golangci.yaml
 GOVULNCHECK_URL    := https://raw.githubusercontent.com/yama6a/gha/v2/scripts/govulncheck.sh
+OPENAPI_REQ_URL    := https://raw.githubusercontent.com/yama6a/gha/v2/scripts/openapi-required.sh
 IMAGE              ?= ghcr.io/yama6a/myapp
 BINARY             ?= myapp
 CMD                ?= ./cmd/$(BINARY)
 DIST_ARCHES        ?= amd64 arm64
 TEST_FLAGS         ?=
 
-.PHONY: lint-config generate fmt fmt-check lint vet test cover vuln tidy tidy-check \
-	generate-check mod dist image ci
+.PHONY: lint-config generate fmt fmt-check lint vet test cover vuln openapi-required tidy \
+	tidy-check generate-check mod dist image ci
 
 lint-config:
 	mkdir -p .build
@@ -47,6 +48,12 @@ vuln:
 	mkdir -p .build
 	curl -fsSL $(GOVULNCHECK_URL) -o .build/govulncheck.sh
 	bash .build/govulncheck.sh
+
+# An API adds this to ci and sets go-ci's openapi-required input.
+openapi-required:
+	mkdir -p .build
+	curl -fsSL $(OPENAPI_REQ_URL) -o .build/openapi-required.sh
+	bash .build/openapi-required.sh
 
 tidy:
 	go mod tidy

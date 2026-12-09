@@ -93,6 +93,8 @@ them report on a PR, so the PR sits pending forever.
 - no local `.golangci.yaml`. A repo-specific delta goes in `.golangci.local.yaml`, merged on top.
 - a govulncheck finding no released version can clear goes in `.govulncheck-ignore`, one OSV id
   per line, reason after a `#`.
+- an API with an `openapi.yaml` sets go-ci's `openapi-required: true` and adds `openapi-required`
+  to `make ci`. The check fails on a response property outside `required`.
 - tool dependencies: Go 1.24 `tool` directives in `go.mod`. No `tools.go`.
 - logging: zap, typed fields. The logger is an unexported struct field or the last constructor
   param, never a package global. `zap.NewNop()` in tests.

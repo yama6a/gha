@@ -29,6 +29,7 @@ failed weekly run alerts through gha-status-exporter.
 | input | default |
 |---|---|
 | `mode` | `check`; `race` and `warm-cache` are for the scheduled workflows below |
+| `openapi-required` | `false`. `true` runs `scripts/openapi-required.sh` in the `check` mode |
 
 The job is named `go` in every mode, so the required context stays `go / go`.
 
@@ -100,6 +101,17 @@ GO-2026-6452  # excelize: the OSV record has no fixed version, but v2.11.0 carri
 Use it only when no released version clears the finding, which happens when an advisory's OSV
 record has no `fixed` event. An id listed there that govulncheck no longer reports produces a
 warning, so the entries get cleaned up.
+
+An API sets `openapi-required: true`. `scripts/openapi-required.sh` then reads every tracked
+`openapi.yaml` and fails when a response schema has a property outside `required`. Example: a bank
+response that leaves `listRates` out of `required` fails, because the key must go out as `null`.
+
+- A response schema is any schema reachable from an operation's response or a webhook's request
+  body, through `$ref`, `allOf`, `oneOf`, `anyOf`, `items` and `additionalProperties`.
+- A schema that only request bodies use is not checked, because a request may leave keys out.
+- The script skips the schema named `Problem`, because gokit's `httpserver.Problem` drops empty
+  members through `omitempty`. The `skip` line at the top of the script holds that exception.
+- `make openapi-required` in `templates/Makefile.go` runs the same script. An API adds it to `ci`.
 
 The caller must not carry a `.golangci.yaml`; the workflow fails if it finds one. Repo-specific
 additions go in `.golangci.local.yaml`, merged on top with
@@ -817,6 +829,8 @@ only where the default does not fit:
 | `CMD` | `./cmd/$(BINARY)` | `make dist` |
 | `DIST_ARCHES` | `amd64 arm64` | `make dist` |
 | `TEST_FLAGS` | empty | `make test` and `make cover`, for flags such as `-p 2 -parallel 2` |
+
+An API adds `openapi-required` to the `ci` target, next to go-ci's `openapi-required: true` input.
 
 `templates/renovate.yaml`: the Renovate caller every repo runs. `__ALLOWED_COMMANDS__` is the line
 the rollout script fills in or drops.
