@@ -124,10 +124,9 @@ components:
           type: string
         note:
           type: string
-    # The script skips Problem, so detail may stay optional.
     Problem:
       type: object
-      required: [type]
+      required: [type, detail]
       properties:
         type:
           type: string

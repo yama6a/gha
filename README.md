@@ -109,8 +109,6 @@ response that leaves `listRates` out of `required` fails, because the key must g
 - A response schema is any schema reachable from an operation's response or a webhook's request
   body, through `$ref`, `allOf`, `oneOf`, `anyOf`, `items` and `additionalProperties`.
 - A schema that only request bodies use is not checked, because a request may leave keys out.
-- The script skips the schema named `Problem`, because gokit's `httpserver.Problem` drops empty
-  members through `omitempty`. The `skip` line at the top of the script holds that exception.
 - `make openapi-required` in `templates/Makefile.go` runs the same script. An API adds it to `ci`.
 
 The caller must not carry a `.golangci.yaml`; the workflow fails if it finds one. Repo-specific

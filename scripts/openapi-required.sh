@@ -10,10 +10,6 @@
 # Usage: openapi-required.sh [spec ...]. Without arguments it checks every tracked openapi.yaml.
 set -euo pipefail
 
-# gokit's httpserver.Problem drops empty detail, instance and code through omitempty. Delete
-# Problem from this list once gokit sends those keys as null.
-skip='["Problem"]'
-
 if [ "$#" -eq 0 ]; then
   mapfile -t specs < <(git ls-files '*openapi.yaml' '*openapi.yml')
   set -- "${specs[@]}"
@@ -70,10 +66,7 @@ def children($doc; $item; $node):
         | ($doc | getpath($item.path)) as $node
         | if ($node | type) != "object" then . else
             .todo += [children($doc; $item; $node)]
-            | if $item.kind == "schema" and ($node.properties | type) == "object"
-                and (($item.path[0:2] == ["components", "schemas"] and ($item.path | length) == 3
-                  and ($skip | index($item.path[2]))) | not)
-              then
+            | if $item.kind == "schema" and ($node.properties | type) == "object" then
                 (($node.properties | keys) - ($node.required // [])) as $missing
                 | if $missing == [] then . else .bad += [{at: ($item.path | pointer), missing: $missing}] end
               else . end
@@ -84,7 +77,7 @@ def children($doc; $item; $node):
 
 status=0
 for spec in "$@"; do
-  if ! out="$(yq -o=json '.' "$spec" | jq -r --argjson skip "$skip" "$program")"; then
+  if ! out="$(yq -o=json '.' "$spec" | jq -r "$program")"; then
     echo "::error file=$spec::cannot read $spec"
     status=1
     continue
