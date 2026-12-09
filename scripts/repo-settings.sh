@@ -31,6 +31,10 @@ praxis                      | main   | false | private | node / node
 smm-api                     | main   | false | private | go / go
 smm-bench                   | main   | false | private | go / go,node / node
 smm-fe                      | main   | false | private | node / node
+sparfyren-admin-fe          | main   | false | private |
+sparfyren-api               | main   | false | private |
+sparfyren-backfill          | main   | false | private |
+sparfyren-fe                | main   | false | private |
 subtitle-toolbox-php        | master | false | public  | release label,php / php,tesseract,yaml
 subtitle-toolbox-go         | main   | false | public  | release label,version check,gorelease,go / go,cross-compile,fuzz,bench,smoke,docker / docker,docker-tesseract / docker,tesseract,shell,yaml
 tagesschau-reader           | main   | false | public  | node / node
