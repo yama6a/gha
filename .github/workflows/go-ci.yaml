@@ -11,6 +11,10 @@ on:
         description: in check mode, fail when a response schema in a tracked openapi.yaml has a property outside required
         type: boolean
         default: false
+      openapi-specs:
+        description: with openapi-required, the spec files to check, as paths or globs separated by spaces. Empty checks every tracked openapi.yaml
+        type: string
+        default: ''
 
 jobs:
   check:
@@ -112,7 +116,12 @@ jobs:
 
       - name: Response properties are required
         if: inputs.mode == 'check' && inputs.openapi-required
-        run: .gha/scripts/openapi-required.sh
+        env:
+          OPENAPI_SPECS: ${{ inputs.openapi-specs }}
+        run: |
+          # Unquoted on purpose: the shell expands each glob. Empty expands to no argument.
+          # shellcheck disable=SC2086
+          .gha/scripts/openapi-required.sh $OPENAPI_SPECS
 
       - name: Install golangci-lint
         if: inputs.mode != 'race'
