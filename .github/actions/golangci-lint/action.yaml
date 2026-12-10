@@ -12,7 +12,7 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
         RETRY_SH: ${{ github.action_path }}/../../../scripts/retry.sh
-        GOLANGCI_LINT_VERSION: v2.15.0  # renovate.json5 bumps this
+        GOLANGCI_LINT_VERSION: v2.16.0  # renovate.json5 bumps this
       run: |
         set -euo pipefail
         source "$RETRY_SH"
