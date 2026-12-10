@@ -30,6 +30,7 @@ failed weekly run alerts through gha-status-exporter.
 |---|---|
 | `mode` | `check`; `race` and `warm-cache` are for the scheduled workflows below |
 | `openapi-required` | `false`. `true` runs `scripts/openapi-required.sh` in the `check` mode |
+| `openapi-specs` | empty, which checks every tracked `openapi.yaml`. Else the spec files to check, as paths or globs separated by spaces, such as `api/*.yaml` |
 
 The job is named `go` in every mode, so the required context stays `go / go`.
 
@@ -103,7 +104,7 @@ record has no `fixed` event. An id listed there that govulncheck no longer repor
 warning, so the entries get cleaned up.
 
 An API sets `openapi-required: true`. `scripts/openapi-required.sh` then reads every tracked
-`openapi.yaml` and fails when a response schema has a property outside `required`. Example: a bank
+`openapi.yaml`, or the files of `openapi-specs`, and fails when a response schema has a property outside `required`. Example: a bank
 response that leaves `listRates` out of `required` fails, because the key must go out as `null`.
 
 - A response schema is any schema reachable from an operation's response or a webhook's request
