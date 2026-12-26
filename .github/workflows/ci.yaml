@@ -292,19 +292,21 @@ jobs:
       # The docker driver has no QEMU. A RUN for a foreign platform must fail with the hint that
       # points to docker-build-release-multiarch.yaml.
       - name: Switch to the docker driver
+        id: docker-driver
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
         with:
           driver: docker
 
       - name: a foreign RUN on the docker driver fails with the hint
         env:
+          # The first setup-buildx-action exported its builder in BUILDX_BUILDER, so name this one.
+          BUILDX_BUILDER: ${{ steps.docker-driver.outputs.name }}
           CONTEXT: .github/testdata/docker-build
           FILE: .github/testdata/docker-build/Dockerfile.foreign-run
           PLATFORMS: linux/amd64
           LOAD: 'true'  # the docker driver of the classic image store takes no attestations, and a load adds none
         run: |
           set -uo pipefail
-          ls /proc/sys/fs/binfmt_misc/ || true
           if out=$(bash .github/actions/docker-build/build.sh 2>&1); then
             echo "$out"
             echo "::error::the docker driver ran an amd64 RUN on an arm64 runner"
