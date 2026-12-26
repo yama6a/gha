@@ -67,9 +67,17 @@ jobs:
 
       # The system libraries come from apt only when the runner lacks one, because a runner image
       # may ship them all.
+      # ldd finds missing libraries but not missing fonts. A hosted runner has neither installed,
+      # so it always runs install-deps. A self-hosted runner image may ship both.
       - name: Install the browser's system libraries
+        env:
+          SELF_HOSTED: ${{ runner.environment == 'self-hosted' }}
         run: |
           set -euo pipefail
+          if [ "$SELF_HOSTED" != true ]; then
+            npx playwright install-deps chromium
+            exit 0
+          fi
           missing=$(find ~/.cache/ms-playwright -type f \( -name chrome -o -name chrome-headless-shell -o -name headless_shell \) -exec ldd {} + | grep 'not found' || true)
           if [ -n "$missing" ]; then
             echo "$missing"
