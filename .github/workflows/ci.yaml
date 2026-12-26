@@ -20,6 +20,13 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/yaml-checks
 
+      # actionlint shellchecks the run: blocks with the shellcheck that yaml-checks installed.
+      - name: the pinned shellcheck is the one on PATH
+        run: |
+          set -euo pipefail
+          pin=$(sed -n 's/^SHELLCHECK_VERSION=v//p' .github/actions/shell-checks/install.sh)
+          shellcheck --version | grep -qx "version: ${pin}"
+
   renovate-presets:
     runs-on: ubuntu-26.04-arm
     steps:
@@ -111,7 +118,9 @@ jobs:
 
       - name: the pinned shellcheck is the one on PATH
         run: |
-          shellcheck --version | grep -qx 'version: 0.10.0'
+          set -euo pipefail
+          pin=$(sed -n 's/^SHELLCHECK_VERSION=v//p' .github/actions/shell-checks/install.sh)
+          shellcheck --version | grep -qx "version: ${pin}"
 
       - name: an unformatted script fails shfmt
         run: |
@@ -193,7 +202,17 @@ jobs:
         with:
           persist-credentials: false
       - run: .github/actions/workflow-security/token-scope_test.sh
+
+      # A local path, as go-ci and node-ci run it, so the yq install resolves next to the action.
       - uses: ./.github/actions/workflow-security
+
+      - name: the pinned yq is the one on PATH
+        run: |
+          set -euo pipefail
+          pin=$(sed -n 's/^YQ_VERSION=//p' .github/actions/yq/install.sh)
+          yq --version | grep -q " version ${pin}$"
+
+      - run: .github/actions/workflow-security/no-emulation_test.sh
 
   # The release workflows read the digest output, and every caller relies on hide-path to keep
   # the shared actions checkout out of its image.
@@ -269,3 +288,45 @@ jobs:
             echo "::error::docker-build accepted a COPY of a missing file"
             exit 1
           fi
+
+      # The docker driver has no QEMU. A RUN for a foreign platform must fail with the hint that
+      # points to docker-build-release-multiarch.yaml.
+      - name: Switch to the docker driver
+        id: docker-driver
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+        with:
+          driver: docker
+
+      - name: a foreign RUN on the docker driver fails with the hint
+        env:
+          # The first setup-buildx-action exported its builder in BUILDX_BUILDER, so name this one.
+          BUILDX_BUILDER: ${{ steps.docker-driver.outputs.name }}
+          CONTEXT: .github/testdata/docker-build
+          FILE: .github/testdata/docker-build/Dockerfile.foreign-run
+          PLATFORMS: linux/amd64
+          LOAD: 'true'  # the docker driver of the classic image store takes no attestations, and a load adds none
+        run: |
+          set -uo pipefail
+          if out=$(bash .github/actions/docker-build/build.sh 2>&1); then
+            echo "$out"
+            echo "::error::the docker driver ran an amd64 RUN on an arm64 runner"
+            exit 1
+          fi
+          echo "$out" | grep -v '^::error::'
+          grep -qF '::error::a RUN step ran for a platform this runner cannot run natively' <<< "$out" \
+            || { echo "::error::the failed build printed no hint"; exit 1; }
+
+  # Both shapes of the check: one job for both platforms, and one job per platform when runner
+  # is set. The check names and the matrix expression are what callers depend on.
+  docker-build-check:
+    uses: ./.github/workflows/docker-build-check.yaml
+    with:
+      dockerfile: .github/testdata/docker-build/Dockerfile
+      smoke-test: docker image inspect "$IMAGE" > /dev/null
+
+  docker-build-check-split:
+    uses: ./.github/workflows/docker-build-check.yaml
+    with:
+      dockerfile: .github/testdata/docker-build/Dockerfile
+      runner: ubuntu-latest
+      smoke-test: docker image inspect "$IMAGE" > /dev/null

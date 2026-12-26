@@ -17,8 +17,9 @@ lines() {
 }
 
 main() {
-  local meta args=() line digest
+  local meta log args=() line digest code=0
   meta=$(mktemp)
+  log=$(mktemp)
   args+=(--metadata-file "$meta")
   if [ -n "${FILE:-}" ]; then args+=(--file "$FILE"); fi
   if [ -n "${PLATFORMS:-}" ]; then args+=(--platform "$PLATFORMS"); fi
@@ -54,7 +55,14 @@ main() {
   fi
 
   echo "docker buildx build ${args[*]}"
-  retry_run "$RETRY_RATE_LIMIT|$RETRY_REGISTRY_5XX" 5 docker buildx build "${args[@]}"
+  retry_capture "$log" retry_run "$RETRY_RATE_LIMIT|$RETRY_REGISTRY_5XX" 5 docker buildx build "${args[@]}" || code=$?
+  if [ "$code" -ne 0 ]; then
+    # A builder without QEMU, such as the docker driver, fails a RUN for a foreign platform this way.
+    if grep -q 'exec format error' "$log"; then
+      echo "::error::a RUN step ran for a platform this runner cannot run natively, and this builder does not emulate. Build that platform on a native runner with docker-build-release-multiarch.yaml"
+    fi
+    return "$code"
+  fi
 
   digest=$(jq -r '."containerimage.digest" // empty' "$meta")
   echo "digest=${digest}" >> "${GITHUB_OUTPUT:-/dev/null}"

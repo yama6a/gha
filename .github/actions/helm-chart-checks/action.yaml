@@ -7,7 +7,7 @@ inputs:
   helm-version:
     description: helm release tag
     required: false
-    default: v4.3.0
+    default: v4.3.3
   values:
     description: >-
       Lines of <chart dir>=<values file>, applied to lint and template for that chart. A shared chart whose

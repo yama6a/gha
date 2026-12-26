@@ -52,6 +52,7 @@ failed weekly run alerts through gha-status-exporter.
 | `mode` | `check`; `race` and `warm-cache` are for the scheduled workflows below |
 | `openapi-required` | `false`. `true` runs `scripts/openapi-required.sh` in the `check` mode |
 | `openapi-specs` | empty, which checks every tracked `openapi.yaml`. Else the spec files to check, as paths or globs separated by spaces, such as `api/*.yaml` |
+| `runner` | empty, which runs on the GitHub-hosted `ubuntu-26.04-arm`. Else a `runs-on` label, such as a self-hosted runner set |
 
 The job is named `go` in every mode, so the required context stays `go / go`.
 
@@ -172,7 +173,8 @@ jobs:
 |---|---|
 | `working-directory` | `.` |
 | `build-env` | none; newline `KEY=VALUE`, exported for the build step only |
-| `upload-build` | none; upload-artifact paths, relative to the repo root. When set, the build output goes up as artifact `node-build` for `playwright-e2e.yaml` |
+| `upload-build` | none; paths of the build output, one per line and relative to the repo root. A line that starts with `!` excludes a path. When set, the job saves them as one tar to the Actions cache for `playwright-e2e.yaml` |
+| `runner` | empty, which runs on the GitHub-hosted `ubuntu-26.04-arm`. Else a `runs-on` label, such as a self-hosted runner set |
 
 The caller runs `node-ci` on `pull_request` only. `node-ci` does not cache the npm store, because
 a restore saves under 5 s of `npm ci`.
@@ -201,8 +203,10 @@ jobs:
 
 ### `playwright-e2e.yaml`
 
-Runs the suite sharded, against the build that `node-ci.yaml` uploads as artifact `node-build` in
-the same run. So the caller passes `upload-build` to node-ci, and the e2e job needs the node job.
+Runs the suite sharded, against the build that `node-ci.yaml` saves to the Actions cache in the
+same run. So the caller passes `upload-build` to node-ci, and the e2e job needs the node job.
+Both get the same `runner`: a self-hosted runner set may keep an Actions cache of its own, which a
+GitHub-hosted shard cannot read.
 Required check is the gate job, `e2e / e2e`. Shards are not required, so `shards` can change freely.
 
 ```yaml
@@ -226,13 +230,14 @@ jobs:
 | input | default |
 |---|---|
 | `shards` | `[1, 2]`; a JSON array, one job per shard |
-| `runner` | `ubuntu-24.04-arm` |
+| `runner` | empty, which runs the shards on the GitHub-hosted `ubuntu-24.04-arm` and the gate on `ubuntu-slim`. Else the `runs-on` label of both, such as a self-hosted runner set |
 
-Each shard runs in the repo root and downloads `node-build` into `.next`. So the first
-`upload-build` path the caller gives node-ci is `.next`.
+Each shard unpacks the build in the repo root, at the paths node-ci packed.
 
-It caches neither the npm store nor the browsers. Each restore costs as much as the install it
-replaces. Every shard runs `npm ci` and `npx playwright install chromium --with-deps`.
+Every shard runs `npm ci`. The Chromium of the repo's Playwright version comes from the Actions
+cache, keyed by OS, arch and that version, and `npx playwright install chromium` fills a miss.
+The shard installs the browser's system libraries through `npx playwright install-deps` only when
+`ldd` reports one missing, so a runner image that ships them skips apt.
 
 ### `docker-build-release.yaml`
 
@@ -272,7 +277,7 @@ All four permissions are required; a reusable job gets only what the caller gran
 | `platforms` | `linux/amd64,linux/arm64` |
 | `build-command` | none; runs on the runner before the build, with the tools `toolchain` picks |
 | `toolchain` | `node`; Node from `.nvmrc`. `go` gives Go from `go.mod` and go-ci's caches, read-only |
-| `runner` | `ubuntu-latest`; a `go` caller passes `ubuntu-26.04-arm` |
+| `runner` | empty, which runs on the GitHub-hosted `ubuntu-latest`. Else a `runs-on` label, such as a self-hosted runner set. A `go` caller passes the `runner` of its go-ci |
 | `build-args` | none; newline `KEY=VALUE`. The workflow adds `VERSION=<release version>`, `COMMIT=<full commit sha>` and `BUILD_TIME=<RFC 3339 UTC>` before them, so a line with the same key here wins |
 | `version` | none; use this string instead of the integer counter |
 | `create-release` | `true`; `false` when the caller publishes more artifacts and tags itself |
@@ -305,8 +310,8 @@ ARG TARGETARCH
 COPY dist/linux-${TARGETARCH}/myapp /myapp
 ```
 
-- Pass `runner: ubuntu-26.04-arm`. The cache key holds the runner arch, and go-ci runs on that
-  runner.
+- Pass `runner: ubuntu-26.04-arm`, or the `runner` your go-ci gets. The cache key holds the runner
+  arch, so the release finds the cache only on the kind of runner go-ci ran on.
 - Compile each arch with exactly `CGO_ENABLED=0 GOOS=linux GOARCH=<arch> go build -trimpath`.
   go-ci fills the cache with these flags, and any other compile flag misses it. `-ldflags` only
   changes the link step, so `-ldflags='-s -w'` still hits.
@@ -314,14 +319,20 @@ COPY dist/linux-${TARGETARCH}/myapp /myapp
   `templates/Makefile.go` does this.
 - The cache is read-only here. The caller fills it with go-ci's weekly `warm-cache` mode, as the
   `go-ci.yaml` section shows.
-- A Dockerfile whose target stage only COPYs needs no QEMU on the arm runner. A `RUN` in the
-  amd64 stage runs under emulation.
+- A Dockerfile whose target stage only COPYs needs no QEMU on the arm runner. On a GitHub-hosted
+  runner, a `RUN` in the amd64 stage runs under emulation. On a self-hosted runner it fails, so such
+  an image uses `docker-build-release-multiarch.yaml`.
 
 ### `docker-build-check.yaml`
 
 The PR check for an image: hadolint, a build for `linux/amd64` and `linux/arm64` without a push,
 and an optional smoke test against the image built for the runner. It needs only
 `contents: read`, so a PR caller grants nothing more. The context is `docker / docker`.
+
+With `runner` set, the check splits into two jobs. `linux/amd64` builds on that runner and
+`linux/arm64` on the GitHub-hosted `ubuntu-24.04-arm`, and each runs the smoke test. The contexts
+are then `docker / docker linux/amd64` and `docker / docker linux/arm64`, so the caller's required
+checks change with it.
 
 ```yaml
 jobs:
@@ -337,15 +348,46 @@ jobs:
 | `dockerfile` | `Dockerfile` |
 | `build-args` | none; newline `KEY=VALUE` |
 | `smoke-test` | none; a shell command, `$IMAGE` names the loaded image |
+| `runner` | empty, which builds both platforms in one job on the GitHub-hosted `ubuntu-latest`. Else the `runs-on` label of an amd64 runner, and the check splits as above |
 
 ### `docker-build-release-multiarch.yaml`
 
-Same result, one native runner per architecture, for a build that cannot run under QEMU. Same
-caller permissions. It passes `VERSION`, `COMMIT` and `BUILD_TIME` as build args, like `docker-build-release.yaml`.
-It builds `Dockerfile` at the repo root, amd64 on `ubuntu-latest` and arm64 on `ubuntu-24.04-arm`.
-The version is the next integer. Inputs: `build-args` and `registry-cache`.
-Every release also moves `latest`. `registry-cache: true` keeps a layer cache per architecture in
-the image's GHCR package, under the tag `buildcache-<os>-<arch>`.
+Same result, one native runner per architecture, for a build that cannot run under QEMU. A
+self-hosted runner never emulates, so an image with a `RUN` in its target stage uses this
+workflow there too. Same caller permissions. It passes `VERSION`, `COMMIT` and `BUILD_TIME` as
+build args, like `docker-build-release.yaml`.
+
+With `build-command`, the version job runs the command once, packs `build-output` into a tar and
+hands it to both platform builds. The amd64 build reads it from the Actions cache. The arm64 build
+on GitHub's runner cannot read the cache of a self-hosted runner set, so it falls back to an
+artifact of the same tar, kept 1 day. One build serves both images, so a build with a random ID,
+such as `next build`, ships the same ID in both.
+
+```yaml
+jobs:
+  build-push:
+    uses: pontiki-ab/gha/.github/workflows/docker-build-release-multiarch.yaml@v2
+    with:
+      runner: ${{ vars.AMD64_RUNNER }}
+      build-command: npm ci && npm run build
+      build-output: dist
+```
+
+| input | default |
+|---|---|
+| `runner` | empty, which runs the version and merge jobs on the GitHub-hosted `ubuntu-26.04-arm` and builds `linux/amd64` on `ubuntu-latest`. Else the `runs-on` label of an amd64 runner for all three. `linux/arm64` always builds on the GitHub-hosted `ubuntu-24.04-arm` |
+| `dockerfile` | `Dockerfile`; for hadolint and the build |
+| `build-command` | none; runs once in the version job, with Node from `.nvmrc`. Needs `build-output` |
+| `build-output` | none; the one directory `build-command` writes |
+| `build-args` | none; newline `KEY=VALUE`, after the three the workflow adds |
+| `version` | none; use this string instead of the integer counter |
+| `tag-suffix` | none; as in `docker-build-release.yaml` |
+| `create-release` | `true`; `false` when the caller publishes more artifacts and tags itself |
+| `registry-cache` | `false`; `true` keeps a layer cache per architecture in the image's GHCR package, under the tag `buildcache<tag-suffix>-<os>-<arch>`. It fails on a self-hosted runner, whose docker driver exports no registry cache |
+
+Every release also moves `latest`, or the bare suffix with `tag-suffix`. Two calls with different
+`tag-suffix` values can run in one workflow run, because each names its cache entries and
+artifacts after its moving tag.
 
 ### `semver-release.yaml`
 
@@ -477,6 +519,7 @@ release after a repo moves from `yama6a` to `pontiki-ab` also moves the image pa
 | `tag` | required |
 | `values-path` | required; one path per line bumps several charts in one PR |
 | `target-repo` | `pontiki-ab/offgrid-private`; the deploy PR targets its `main` branch |
+| `runner` | empty, which runs on the GitHub-hosted `ubuntu-26.04-arm`. Else a `runs-on` label, such as a self-hosted runner set |
 
 ### `renovate.yaml`
 
@@ -490,8 +533,9 @@ Two optional inputs change where the job runs:
 | `runner` | the job runs on the GitHub-hosted `ubuntu-26.04-arm` | the job runs on this runner label, such as a self-hosted runner set |
 | `image-mirror` | Docker pulls `ghcr.io/renovatebot/renovate` | Docker pulls `<mirror>/renovatebot/renovate`. The value is the host and port of a ghcr.io pull-through mirror |
 
-The template passes the caller's GitHub variables `RENOVATE_RUNNER` and `RENOVATE_IMAGE_MIRROR`, set on its
-org or repo. Unset, both inputs are empty.
+The template passes the caller's GitHub variable `AMD64_RUNNER` as `runner`, set on its org or repo.
+It passes `RENOVATE_IMAGE_MIRROR` as `image-mirror` only when `AMD64_RUNNER` names an `offgrid-` runner
+set, because only those reach the mirror. Unset, both inputs are empty.
 
 ```yaml
 on:
@@ -511,8 +555,8 @@ jobs:
       log-level: ${{ inputs.logLevel || 'info' }}
       dry-run: ${{ inputs.dryRun || false }}
       # allowed-commands: '["^find \. -name Chart\.lock -exec sed -i "]'
-      runner: ${{ vars.RENOVATE_RUNNER }}
-      image-mirror: ${{ vars.RENOVATE_IMAGE_MIRROR }}
+      runner: ${{ vars.AMD64_RUNNER }}
+      image-mirror: ${{ startsWith(vars.AMD64_RUNNER, 'offgrid-') && vars.RENOVATE_IMAGE_MIRROR || '' }}
     secrets:
       RENOVATE_TOKEN: ${{ secrets.RENOVATE_TOKEN }}
 ```
@@ -523,6 +567,31 @@ performs triggers no push workflows either.
 Nothing here reviews a `dep-major` or `dep-swap` PR. The weekly `renovate-sweep` session of the
 claudetainer chart in offgrid-private researches each one and merges it when nothing this repo
 relies on changes.
+
+## Self-hosted runners
+
+The workflows run on GitHub-hosted runners unless the caller passes a `runner` input. gha reads
+no GitHub variable and names no runner of its own. A caller that keeps its label in a variable
+passes it, for example `runner: ${{ vars.AMD64_RUNNER }}`. Unset, the expression is empty and the
+job keeps its GitHub-hosted label.
+
+- `runner` is an amd64 label. A job that must run on arm64, such as the `linux/arm64` build of
+  `docker-build-check.yaml` and `docker-build-release-multiarch.yaml`, stays on GitHub's
+  `ubuntu-24.04-arm`.
+- On a self-hosted runner every `setup-buildx-action` here picks the `docker` driver. That driver
+  never emulates another architecture. A multi-platform build and its attestations then need the
+  containerd image store, which is the default from Docker 29.
+- An image with a `RUN` in its target stage cannot build for the other architecture on such a
+  runner. Build it with `docker-build-release-multiarch.yaml`, which builds each platform on a
+  native runner. `docker-build/build.sh` prints this hint when a build fails with
+  `exec format error`.
+- The installs of yq, shellcheck, shfmt, actionlint, kubeconform, hadolint and golangci-lint skip
+  the download when the tool on `PATH` reports exactly the pinned version. zizmor and yamllint
+  run from `PATH` at the pinned version, else through `pipx run`. A runner image that ships the
+  pinned versions saves those downloads.
+- A hand-off through the Actions cache needs both jobs on the same kind of runner, because a
+  self-hosted runner set may keep a cache of its own. That covers node-ci to playwright-e2e, and
+  go-ci to the `go` toolchain of docker-build-release.
 
 ## Renovate presets
 
@@ -550,7 +619,8 @@ Each is a step after `actions/checkout`.
 
 ### `actions/shell-checks`
 
-Pinned shellcheck 0.10.0 and `shfmt -d -i 2 -ci -bn -sr`. Policy lives in the repo's `.shellcheckrc`.
+Pinned shellcheck and shfmt, from `install.sh`, then `shfmt -d -i 2 -ci -bn -sr`. Policy lives in
+the repo's `.shellcheckrc`.
 
 ```yaml
 - uses: pontiki-ab/gha/.github/actions/shell-checks@v2
@@ -560,8 +630,9 @@ Pinned shellcheck 0.10.0 and `shfmt -d -i 2 -ci -bn -sr`. Policy lives in the re
 
 ### `actions/yaml-checks`
 
-yamllint with this repo's `.yamllint.yml` (a local one wins, and replaces it wholesale),
-actionlint, then `actions/workflow-security`. No inputs.
+Pinned yamllint with this repo's `.yamllint.yml` (a local one wins, and replaces it wholesale),
+pinned actionlint, which shellchecks the `run:` blocks with the shellcheck of
+`actions/shell-checks`, then `actions/workflow-security`. No inputs.
 
 ```yaml
 - uses: pontiki-ab/gha/.github/actions/yaml-checks@v2
@@ -592,10 +663,10 @@ finding still fails the step.
 
 ### `actions/workflow-security`
 
-Checks the workflows and composite actions under `.github` for token and credential scope. It only
-warns today, so it never fails a check. A later change makes it fail on a finding.
-`actions/yaml-checks`, `go-ci.yaml` and `node-ci.yaml` run it, so a repo that uses one of them
-needs nothing more. No inputs.
+Checks the workflows and composite actions under `.github` for token and credential scope, and the
+workflows for emulation on a self-hosted runner. The scope checks only warn. The emulation check
+fails. `actions/yaml-checks`, `go-ci.yaml` and `node-ci.yaml` run it, so a repo that uses one of
+them needs nothing more. No inputs.
 
 - zizmor, pinned in `ZIZMOR_VERSION` and bumped by Renovate, runs offline with the shared
   `zizmor.yml`. Every finding of its regular persona becomes a warning. Examples are a checkout
@@ -604,6 +675,12 @@ needs nothing more. No inputs.
 - `token-scope.sh` warns where `GITHUB_TOKEN` sits in workflow-level or job-level `env:`, or goes
   to the `with:`, `env:` or `secrets:` of a third-party action or reusable workflow. A third-party
   action is one outside `actions/` and `pontiki-ab/`. `docker/login-action` may get it as `password`.
+- `no-emulation.sh` fails when a job that may run on a self-hosted runner uses
+  `docker/setup-qemu-action`, or uses `docker/setup-buildx-action` without the docker driver. A job
+  may run on a self-hosted runner when a `runs-on` label is not a GitHub-hosted `ubuntu-*`,
+  `macos-*` or `windows-*` one. An expression counts too, unless it is a `matrix` value whose every
+  listed value is GitHub-hosted. The fix is
+  `driver: ${{ runner.environment == 'self-hosted' && 'docker' || 'docker-container' }}`.
 
 To silence one zizmor finding, put `# zizmor: ignore[<audit>]` on the flagged line, with the reason
 after it. In a `run: |` block a `#` line is shell, not YAML, so the comment goes after `run: |`. The
@@ -613,9 +690,18 @@ config is shared and a repo cannot override it.
 - uses: pontiki-ab/gha/.github/actions/workflow-security@v2
 ```
 
+### `actions/yq`
+
+Installs the pinned mikefarah yq into `/usr/local/bin`. Ubuntu's `yq` package is a different tool.
+go-ci and `actions/workflow-security` use it. No inputs.
+
+```yaml
+- uses: pontiki-ab/gha/.github/actions/yq@v2
+```
+
 ### `actions/kubeconform`
 
-Pinned kubeconform v0.6.7. With `paths` it validates them; without, it only installs and exports the
+Pinned kubeconform. With `paths` it validates them; without, it only installs and exports the
 resolved flags as `KUBECONFORM_ARGS` for a caller that pipes rendered YAML in.
 
 ```yaml
@@ -652,7 +738,7 @@ CRDs render too.
 | input | default |
 |---|---|
 | `charts` | required; one per line |
-| `helm-version` | `v4.3.0` |
+| `helm-version` | `v4.3.3` |
 | `values` | none; `<chart>=<values file>` lines, for charts that `fail` without values |
 | `schema` | `off`; `check` regenerates `values.schema.json` and fails on drift |
 

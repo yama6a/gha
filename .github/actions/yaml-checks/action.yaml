@@ -9,27 +9,45 @@ runs:
       # config shipped here, so a rule change lands everywhere at once.
       env:
         FALLBACK_CONFIG: ${{ github.action_path }}/../../../.yamllint.yml
+        # renovate: datasource=pypi depName=yamllint
+        YAMLLINT_VERSION: 1.38.0
       run: |
         set -euo pipefail
         config=.yamllint.yml
         if [ ! -f "$config" ]; then config="$FALLBACK_CONFIG"; fi
         echo "yamllint config: $config"
-        pipx run yamllint -c "$config" .
+        yamllint=(pipx run --spec "yamllint==$YAMLLINT_VERSION" yamllint)
+        if [ "$(yamllint --version 2>/dev/null)" = "yamllint $YAMLLINT_VERSION" ]; then yamllint=(yamllint); fi
+        "${yamllint[@]}" -c "$config" .
+
+    # The pinned shellcheck checks the run: blocks, so a runner-image bump cannot change the result.
+    - name: install shellcheck
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: bash "$GITHUB_ACTION_PATH/../shell-checks/install.sh"
 
     - name: actionlint  # lints workflow files, and shellchecks their run: blocks
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
         RETRY_SH: ${{ github.action_path }}/../../../scripts/retry.sh
+        # renovate: datasource=github-releases depName=rhysd/actionlint
+        ACTIONLINT_VERSION: v1.7.7
       run: |
         set -euo pipefail
-        source "$RETRY_SH"
-        tarball="actionlint_1.7.7_linux_$(dpkg --print-architecture).tar.gz"
-        dir="$(mktemp -d)"
-        retry_release_download rhysd/actionlint v1.7.7 "$dir" "$tarball"
-        tar -xzf "$dir/$tarball" -C "$dir" actionlint
+        actionlint=actionlint
+        if ! command -v actionlint > /dev/null || [ "$(actionlint -version | head -n 1)" != "${ACTIONLINT_VERSION#v}" ]; then
+          source "$RETRY_SH"
+          tarball="actionlint_${ACTIONLINT_VERSION#v}_linux_$(dpkg --print-architecture).tar.gz"
+          dir="$(mktemp -d)"
+          retry_release_download rhysd/actionlint "$ACTIONLINT_VERSION" "$dir" "$tarball"
+          tar -xzf "$dir/$tarball" -C "$dir" actionlint
+          actionlint="$dir/actionlint"
+        fi
         # actionlint's runner label list is hardcoded and lags GitHub by months, so runs-on labels go unchecked.
-        "$dir/actionlint" -color \
+        "$actionlint" -color \
+          -shellcheck "$(command -v shellcheck)" \
           -ignore 'label ".+" is unknown'
 
     - name: workflow security

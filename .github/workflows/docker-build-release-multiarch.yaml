@@ -1,9 +1,10 @@
 name: Docker build and release, native multi-arch (reusable)
 
 # For a build that cannot run under QEMU (e.g. `next build`, which SIGILLs part-way through
-# static generation on an emulated arch). Each platform builds on its own native runner and
-# pushes an untagged image by digest; merge then joins them into one manifest-list tag. See
-# docker-build-release.yaml for the single-runner, buildx-emulated equivalent.
+# static generation on an emulated arch), and for an image with a RUN in its target stage that
+# must build on a self-hosted runner, which never emulates. Each platform builds on its own native
+# runner and pushes an untagged image by digest; merge then joins them into one manifest-list tag.
+# See docker-build-release.yaml for the single-runner equivalent.
 
 on:
   workflow_call:
@@ -13,9 +14,44 @@ on:
         type: string
         default: ''
       registry-cache:
-        description: true keeps a layer cache per architecture in the image's GHCR package, under the tag buildcache-<os>-<arch>
+        description: >-
+          true keeps a layer cache per architecture in the image's GHCR package, under the tag
+          buildcache<tag-suffix>-<os>-<arch>. A self-hosted runner cannot use it
         type: boolean
         default: false
+      runner:
+        description: >-
+          runs-on label of an amd64 runner, such as a self-hosted runner set. version, merge and
+          linux/amd64 run there. Empty uses the GitHub-hosted ubuntu-26.04-arm and ubuntu-latest.
+          linux/arm64 always builds on the GitHub-hosted ubuntu-24.04-arm
+        type: string
+        default: ''
+      dockerfile:
+        description: Dockerfile path, for hadolint and the build
+        type: string
+        default: Dockerfile
+      build-command:
+        description: >-
+          Shell command run once before the build, with Node from .nvmrc, e.g. to produce a dist/ the
+          Dockerfile only COPYs. Needs build-output
+        type: string
+        default: ''
+      build-output:
+        description: The one directory build-command writes. Every platform's build gets a copy of it
+        type: string
+        default: ''
+      version:
+        description: Release version to use verbatim; empty computes the next integer from the latest release
+        type: string
+        default: ''
+      tag-suffix:
+        description: Appended to every tag, for example -tesseract gives 1.2.3-tesseract; latest becomes the suffix without its dash
+        type: string
+        default: ''
+      create-release:
+        description: Create the GitHub release here; false when the caller publishes more artifacts first and tags itself
+        type: boolean
+        default: true
     outputs:
       version:
         description: The release version that was built and pushed
@@ -23,20 +59,24 @@ on:
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
+  SUFFIX: ${{ inputs.tag-suffix }}
 
 jobs:
   # Resolved once, so every architecture publishes under the same tag. Lints the Dockerfile too,
   # which is the same work on every arch.
   version:
-    runs-on: ubuntu-26.04-arm
+    runs-on: ${{ inputs.runner || 'ubuntu-26.04-arm' }}
     # A reusable workflow's jobs can request only what the caller grants here.
     permissions:
       contents: read  # actions/checkout cannot read a private repo without it
     outputs:
       version: ${{ steps.version.outputs.version }}
       build-args: ${{ steps.version.outputs.build-args }}
+      # The moving tag. It also names this call's cache entries and artifacts, so two calls in
+      # one run with different tag-suffix values never read each other's.
+      latest: ${{ steps.version.outputs.latest }}
       # One native runner per architecture. The build matrix and the platform check in merge read it.
-      platforms: '[{"platform":"linux/amd64","runner":"ubuntu-latest"},{"platform":"linux/arm64","runner":"ubuntu-24.04-arm"}]'
+      platforms: ${{ format('[{{"platform":"linux/amd64","runner":"{0}"}},{{"platform":"linux/arm64","runner":"ubuntu-24.04-arm"}}]', inputs.runner || 'ubuntu-latest') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -59,22 +99,41 @@ jobs:
 
       - uses: ./.gha/.github/actions/hadolint
         with:
-          dockerfiles: Dockerfile
+          dockerfiles: ${{ inputs.dockerfile }}
 
       - name: Determine the release version
         id: version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
           BUILD_ARGS: ${{ inputs.build-args }}
+          BUILD_COMMAND: ${{ inputs.build-command }}
+          BUILD_OUTPUT: ${{ inputs.build-output }}
         run: |
           set -euo pipefail
           source .gha/scripts/retry.sh
-          latest=$(retry_run "$RETRY_GH_5XX" "5 15" gh release list --repo "$REPO" --limit 1 --json tagName --jq '.[0].tagName // "0"')
-          VERSION=$((latest + 1))
-          echo "Latest release: ${latest:-<none>} -> next: $VERSION"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ -n "$SUFFIX" ] && [[ ! $SUFFIX =~ ^-[a-z0-9][a-z0-9._-]*$ ]]; then
+            echo "::error::tag-suffix must start with - and hold only a-z, 0-9, ., _ and -, got ${SUFFIX}"
+            exit 1
+          fi
+          if [ -n "$BUILD_COMMAND" ] && [ -z "$BUILD_OUTPUT" ]; then
+            echo "::error::build-command needs build-output, the directory it writes"
+            exit 1
+          fi
+          if [ -z "$BUILD_COMMAND" ] && [ -n "$BUILD_OUTPUT" ]; then
+            echo "::error::build-output needs build-command"
+            exit 1
+          fi
+          if [ -z "$VERSION" ]; then
+            latest=$(retry_run "$RETRY_GH_5XX" "5 15" gh release list --repo "$REPO" --limit 1 --json tagName --jq '.[0].tagName // "0"')
+            VERSION=$((latest + 1))
+            echo "Latest release: ${latest:-<none>} -> next: $VERSION"
+          fi
+          latest=${SUFFIX:-latest}
           {
+            echo "version=$VERSION"
+            echo "latest=${latest#-}"
             echo 'build-args<<EOF'
             echo "VERSION=${VERSION}"  # first, so a VERSION in the caller's build-args wins
             echo "COMMIT=${GITHUB_SHA}"
@@ -82,6 +141,47 @@ jobs:
             echo "$BUILD_ARGS"
             echo 'EOF'
           } >> "$GITHUB_OUTPUT"
+
+      - name: Drop the shared actions checkout
+        if: inputs.build-command != ''
+        run: rm -rf .gha  # the build command sees the caller's checkout only
+
+      - name: Set up Node
+        if: inputs.build-command != ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      # Built once here, not in each platform's build: a second build can differ, such as the
+      # random build ID of next build.
+      - name: Run build command
+        if: inputs.build-command != ''
+        # The input is a shell command by contract, so it has to run as code.
+        run: ${{ inputs.build-command }}  # zizmor: ignore[template-injection] the caller writes this command
+
+      - name: Pack the build output
+        if: inputs.build-command != ''
+        env:
+          BUILD_OUTPUT: ${{ inputs.build-output }}
+        run: tar -cf docker-build-output.tar -- "$BUILD_OUTPUT"
+
+      # The cache serves a build on the same kind of runner. The artifact serves the GitHub-hosted
+      # arm64 build, which cannot read the cache of a self-hosted runner set.
+      - name: Save the build output to the cache
+        if: inputs.build-command != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: docker-build-output.tar
+          key: docker-build-output-${{ steps.version.outputs.latest }}-${{ github.run_id }}
+
+      - name: Upload the build output
+        if: inputs.build-command != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: docker-build-output-${{ steps.version.outputs.latest }}
+          path: docker-build-output.tar
+          if-no-files-found: error
+          retention-days: 1
 
   build:
     needs: version
@@ -95,6 +195,13 @@ jobs:
       contents: read  # actions/checkout cannot read a private repo without it
       packages: write  # required to push by digest, or the image push fails with permission_denied
     steps:
+      # The docker driver, which a self-hosted runner gets, exports no registry cache.
+      - name: Refuse the registry cache on a self-hosted runner
+        if: inputs.registry-cache && runner.environment == 'self-hosted'
+        run: |
+          echo "::error::registry-cache needs a GitHub-hosted runner. Turn it off, or leave runner empty"
+          exit 1
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
@@ -103,6 +210,24 @@ jobs:
         run: echo "PLATFORM_PAIR=${platform//\//-}" >> "$GITHUB_ENV"
         env:
           platform: ${{ matrix.platform }}
+
+      - name: Restore the build output from the cache
+        id: output-cache
+        if: inputs.build-command != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: docker-build-output.tar  # path and key equal the save step in the version job
+          key: docker-build-output-${{ needs.version.outputs.latest }}-${{ github.run_id }}
+
+      - name: Download the build output
+        if: inputs.build-command != '' && steps.output-cache.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: docker-build-output-${{ needs.version.outputs.latest }}
+
+      - name: Unpack the build output
+        if: inputs.build-command != ''
+        run: tar -xf docker-build-output.tar && rm docker-build-output.tar
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
@@ -113,6 +238,8 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+        with:
+          driver: ${{ runner.environment == 'self-hosted' && 'docker' || 'docker-container' }}
 
       - name: Check out the shared build action
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -134,13 +261,14 @@ jobs:
         id: build
         uses: ./.gha/.github/actions/docker-build
         with:
+          file: ${{ inputs.dockerfile }}
           platforms: ${{ matrix.platform }}
           build-args: ${{ needs.version.outputs.build-args }}
           provenance: mode=max
           sbom: true
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
-          cache-from: ${{ inputs.registry-cache && format('type=registry,ref={0}:buildcache-{1}', env.IMAGE, env.PLATFORM_PAIR) || '' }}
-          cache-to: ${{ inputs.registry-cache && format('type=registry,ref={0}:buildcache-{1},mode=max,ignore-error=true', env.IMAGE, env.PLATFORM_PAIR) || '' }}
+          cache-from: ${{ inputs.registry-cache && format('type=registry,ref={0}:buildcache{1}-{2}', env.IMAGE, env.SUFFIX, env.PLATFORM_PAIR) || '' }}
+          cache-to: ${{ inputs.registry-cache && format('type=registry,ref={0}:buildcache{1}-{2},mode=max,ignore-error=true', env.IMAGE, env.SUFFIX, env.PLATFORM_PAIR) || '' }}
           hide-path: .gha  # it would otherwise be part of the build context
 
       - name: Export the digest
@@ -153,7 +281,7 @@ jobs:
       - name: Upload the digest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: digest-${{ env.PLATFORM_PAIR }}  # artifact names must be unique across the matrix
+          name: digest-${{ needs.version.outputs.latest }}-${{ env.PLATFORM_PAIR }}  # unique across the matrix and the calls of one run
           path: /tmp/digests/*
           if-no-files-found: error
           retention-days: 1
@@ -161,7 +289,7 @@ jobs:
   # Joins the per-arch digests into one manifest list, which is what a multi-arch tag actually is.
   merge:
     needs: [version, build]
-    runs-on: ubuntu-26.04-arm
+    runs-on: ${{ inputs.runner || 'ubuntu-26.04-arm' }}
     # A reusable workflow's jobs can request only what the caller grants here.
     permissions:
       contents: write  # required to create the GitHub release
@@ -185,7 +313,7 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           path: /tmp/digests
-          pattern: digest-*
+          pattern: digest-${{ needs.version.outputs.latest }}-*
           merge-multiple: true
 
       - name: Log in to GHCR
@@ -197,6 +325,8 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+        with:
+          driver: ${{ runner.environment == 'self-hosted' && 'docker' || 'docker-container' }}
 
       - name: Create the manifest list
         working-directory: /tmp/digests
@@ -205,14 +335,14 @@ jobs:
         run: |
           refs=()
           for digest in *; do refs+=("${IMAGE}@sha256:${digest}"); done
-          docker buildx imagetools create -t "${IMAGE}:${VERSION}" "${refs[@]}"
+          docker buildx imagetools create -t "${IMAGE}:${VERSION}${SUFFIX}" "${refs[@]}"
 
       - name: Verify every platform is present
         env:
           VERSION: ${{ needs.version.outputs.version }}
           WANT: ${{ needs.version.outputs.platforms }}
         run: |
-          docker buildx imagetools inspect "${IMAGE}:${VERSION}" --raw \
+          docker buildx imagetools inspect "${IMAGE}:${VERSION}${SUFFIX}" --raw \
             | jq -r '.manifests[].platform | "\(.os)/\(.architecture)"' | sort -u > /tmp/have
           jq -r '.[].platform' <<<"$WANT" | while read -r p; do
             grep -qx "$p" /tmp/have || { echo "::error::${p} missing from the manifest"; exit 1; }
@@ -222,14 +352,15 @@ jobs:
       - name: Point latest at the release
         env:
           VERSION: ${{ needs.version.outputs.version }}
-        run: docker buildx imagetools create -t "${IMAGE}:latest" "${IMAGE}:${VERSION}"
+          LATEST: ${{ needs.version.outputs.latest }}
+        run: docker buildx imagetools create -t "${IMAGE}:${LATEST}" "${IMAGE}:${VERSION}${SUFFIX}"
 
       - name: Read the released digest
         id: released
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          digest=$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{json .Manifest.Digest}}' | tr -d '"')
+          digest=$(docker buildx imagetools inspect "${IMAGE}:${VERSION}${SUFFIX}" --format '{{json .Manifest.Digest}}' | tr -d '"')
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
       # Signed attestations exist for private repos only on Enterprise Cloud; on a
@@ -244,8 +375,9 @@ jobs:
 
       # Only tag a release once the manifest exists and covers every platform.
       - name: Create GitHub release
+        if: inputs.create-release
         uses: ./.gha/.github/actions/gh-release
         with:
           tag: ${{ needs.version.outputs.version }}
           target: ${{ github.sha }}
-          notes: 'Image: ${{ env.IMAGE }}:${{ needs.version.outputs.version }}'
+          notes: 'Image: ${{ env.IMAGE }}:${{ needs.version.outputs.version }}${{ env.SUFFIX }}'

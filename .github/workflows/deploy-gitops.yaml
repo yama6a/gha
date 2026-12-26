@@ -15,13 +15,17 @@ on:
         description: GitOps repo to open the deploy PR against
         type: string
         default: pontiki-ab/offgrid-private
+      runner:
+        description: runs-on label, such as a self-hosted runner set. Empty uses the GitHub-hosted ubuntu-26.04-arm
+        type: string
+        default: ''
     secrets:
       DEPLOY_TOKEN:
         required: true
 
 jobs:
   deploy:
-    runs-on: ubuntu-26.04-arm
+    runs-on: ${{ inputs.runner || 'ubuntu-26.04-arm' }}
     timeout-minutes: 10  # it waits at most 2 minutes for the target's CI, so this is just a hang guard
     permissions: {}  # nothing from the caller repo is needed; DEPLOY_TOKEN carries the rights
     env:

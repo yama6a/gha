@@ -1,10 +1,18 @@
 name: Workflow security
 description: >-
-  Warns about workflow token and credential scope with zizmor and a token-scope script.
-  Report-only for now.
+  Warns about workflow token and credential scope with zizmor and a token-scope script. Fails
+  when a job that may run on a self-hosted runner could emulate another CPU architecture.
 runs:
   using: composite
   steps:
+    # Not $/: go-ci and node-ci run this action out of a sparse checkout, which holds the yq action.
+    - name: install yq
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/../yq/install.sh"
+
     # Prints every finding of zizmor's regular persona as a warning. --format github would print
     # high-severity findings as errors, so the step reads the JSON and prints the warnings itself.
     - name: zizmor
@@ -20,7 +28,9 @@ runs:
           exit 0
         fi
         report="$RUNNER_TEMP/zizmor.json"
-        pipx run --spec "zizmor==$ZIZMOR_VERSION" zizmor --offline --no-exit-codes --no-progress \
+        zizmor=(pipx run --spec "zizmor==$ZIZMOR_VERSION" zizmor)
+        if [ "$(zizmor --version 2>/dev/null)" = "zizmor $ZIZMOR_VERSION" ]; then zizmor=(zizmor); fi
+        "${zizmor[@]}" --offline --no-exit-codes --no-progress \
           --config "$CONFIG" --format json .github > "$report"
         jq -r '
           .[] | select(.ignored | not) | . as $f
@@ -35,3 +45,10 @@ runs:
       env:
         ACTION_PATH: ${{ github.action_path }}
       run: bash "$ACTION_PATH/token-scope.sh"
+
+    - name: no emulation
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/no-emulation.sh"
