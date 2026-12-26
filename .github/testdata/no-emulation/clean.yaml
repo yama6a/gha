@@ -1,0 +1,40 @@
+on: push
+jobs:
+  # GitHub-hosted labels may emulate.
+  hosted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130  # v3.7.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+  hosted-list:
+    runs-on: [macos-latest]
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+  # A matrix of GitHub-hosted labels only.
+  hosted-matrix:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+        include:
+          - os: ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+  docker-driver:
+    runs-on: some-runner-set
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+        with:
+          driver: docker
+  driver-expression:
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+        with:
+          driver: ${{ runner.environment == 'self-hosted' && 'docker' || 'docker-container' }}
+  no-docker:
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - run: echo nothing to build
+  reusable:
+    uses: some-owner/workflows/.github/workflows/build.yaml@v1

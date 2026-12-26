@@ -18,9 +18,11 @@ on:
         type: string
         default: node
       runner:
-        description: Runner label of the job. A go toolchain caller passes ubuntu-26.04-arm, where go-ci saves its caches
+        description: >-
+          runs-on label, such as a self-hosted runner set. Empty uses the GitHub-hosted ubuntu-latest.
+          A go toolchain caller passes the runner of its go-ci, because go-ci's cache key holds the arch
         type: string
-        default: ubuntu-latest
+        default: ''
       version:
         description: Release version to use verbatim; empty computes the next integer from the latest release
         type: string
@@ -52,7 +54,7 @@ env:
 
 jobs:
   build-push:
-    runs-on: ${{ inputs.runner }}
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
     # A reusable workflow's jobs can request only what the caller grants here.
     permissions:
       contents: write  # required to create the GitHub release
@@ -178,8 +180,12 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # A self-hosted runner gets the docker driver, which never emulates. A RUN in the target stage
+      # then fails for the other arch, so such an image uses docker-build-release-multiarch.yaml.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+        with:
+          driver: ${{ runner.environment == 'self-hosted' && 'docker' || 'docker-container' }}
 
       - name: Check out the shared build and release actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1

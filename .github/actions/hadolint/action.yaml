@@ -22,6 +22,11 @@ runs:
         HADOLINT_VERSION: v2.17.0  # renovate.json5 bumps this
       run: |
         set -euo pipefail
+        if command -v hadolint > /dev/null && [ "$(hadolint --version | awk '{print $NF}')" = "${HADOLINT_VERSION#v}" ]; then
+          echo "hadolint $HADOLINT_VERSION is on PATH"
+          echo "installed=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
         source "$RETRY_SH"
         case "$(uname -m)" in
           aarch64) arch=arm64 ;;

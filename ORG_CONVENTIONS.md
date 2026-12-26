@@ -54,9 +54,11 @@ them report on a PR, so the PR sits pending forever.
 - PHP is not cached. A Composer cache saves about 1 s and costs about as much to restore.
 - node-ci and docker-build-release do not cache the npm store. A restore saves under 5 s of `npm ci`,
   and a large store restores slower than `npm ci` runs.
-- playwright-e2e caches neither the npm store nor the Playwright browsers. Measured on 2026-12-06 in
-  bolan-fe, the npm restore took 22 to 26 s and saved about 2 s of `npm ci`. The browser restore saved 0 to
-  3 s, because the apt packages install either way.
+- playwright-e2e does not cache the npm store. Measured on 2026-12-06 in bolan-fe, the npm restore took 22 to
+  26 s and saved about 2 s of `npm ci`.
+- playwright-e2e caches the Playwright browser per version. On GitHub's runners that saved 0 to 3 s in the
+  same measurement, because the apt packages install either way. On a runner image that ships the browser's
+  system libraries, the shard skips apt and the cache saves the whole install.
 - The race detector runs weekly in `race.yaml`, not in PR CI, because it costs too much.
 - go-ci runs `go test -count=1`, so Go's test result cache is off. A result is reused only when the test
   binary is identical, and main changes too often for that. A week-old cache saved 2 to 5 s per PR run.
@@ -68,6 +70,26 @@ them report on a PR, so the PR sits pending forever.
 | Why not save on every merge? | A workflow cannot skip a run by itself. A merge trigger bills at least 1 minute per merge, even when it only checks for the cache. |
 | Why not monthly? | A Go version bump makes the build cache useless until the next warm run. GitHub deletes a cache that no run used for 7 days. |
 | Why warm at all, and why is a week-old cache enough? | Measured on 2026-12-06: a fresh cache cuts a PR run by more than half (smm-api 7 to 3 min, bolan-api 6.5 to 2 min). Real PR runs over a week average about 4.3 min, because a dependency bump such as gokit invalidates most of the build cache. The net saving is still about 90 to 300 billed minutes per repo per month, after the warm runs' own 13 to 17. |
+
+## Runners
+
+`AMD64_RUNNER` is an org variable that names the self-hosted amd64 runner set. A repo variable of the same
+name overrides it, for example with `ubuntu-26.04-arm` to send one repo back to GitHub's runners. Unset,
+every expression below falls back to the GitHub-hosted label.
+
+- A caller of a gha workflow passes `runner: ${{ vars.AMD64_RUNNER }}`.
+- A Go `build-push.yaml` passes `runner: ${{ vars.AMD64_RUNNER || 'ubuntu-26.04-arm' }}` to
+  docker-build-release, so the release reads the Go cache go-ci saved on the same kind of runner.
+- A job the repo defines itself writes `runs-on: ${{ vars.AMD64_RUNNER || '<the label it had>' }}`.
+- Such a job's `docker/setup-buildx-action` adds
+  `driver: ${{ runner.environment == 'self-hosted' && 'docker' || 'docker-container' }}`.
+- A job that may run on a self-hosted runner never uses `docker/setup-qemu-action` or a
+  `docker-container` builder. Both emulate another architecture, which our runners must not do.
+  `actions/workflow-security` fails such a job.
+- The Renovate template passes the registry mirror only when `AMD64_RUNNER` starts with `offgrid-`,
+  because only our runner sets reach the mirror.
+- `pontiki-ab/arc-runner` builds the runner image. It ships the tool versions that gha pins, so the gha
+  installs find them on `PATH` and skip the download. A gha pin bump needs the same bump there.
 
 ## Releases
 

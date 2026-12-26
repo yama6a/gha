@@ -15,11 +15,15 @@ on:
         description: with openapi-required, the spec files to check, as paths or globs separated by spaces. Empty checks every tracked openapi.yaml
         type: string
         default: ''
+      runner:
+        description: runs-on label, such as a self-hosted runner set. Empty uses the GitHub-hosted ubuntu-26.04-arm
+        type: string
+        default: ''
 
 jobs:
   check:
     name: go  # a required-check context in every mode; the steps grow, this does not
-    runs-on: ubuntu-26.04-arm
+    runs-on: ${{ inputs.runner || 'ubuntu-26.04-arm' }}
     timeout-minutes: 30  # the cache trim below assumes the run finishes well inside 90 minutes
     steps:
       # Most later steps test the mode, so a misspelt one would skip them and pass green.
@@ -53,6 +57,7 @@ jobs:
             ~/go/pkg/mod
             ~/.cache/go-build
           # docker-build-release.yaml restores the same paths and keys read-only. Change both files together.
+          # The key holds the runner arch, so docker-build-release finds it only on the runner given here.
           key: go-v2-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('**/go.sum') }}
           # Bump go-v2 when the cached build flags change (-race, -trimpath), or to drop old module versions a prefix match keeps.
           restore-keys: |
@@ -100,11 +105,16 @@ jobs:
             .golangci.yaml
             .github/actions/golangci-lint
             .github/actions/workflow-security
+            .github/actions/yq
             .github/actions/validate-renovate-config
             scripts/govulncheck.sh
             scripts/openapi-required.sh
             scripts/retry.sh
           sparse-checkout-cone-mode: false  # cone mode selects directories, not single files
+
+      - name: Install yq
+        if: inputs.mode != 'race'
+        uses: ./.gha/.github/actions/yq
 
       - name: Check workflow security
         if: inputs.mode == 'check'

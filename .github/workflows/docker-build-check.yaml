@@ -14,11 +14,23 @@ on:
         description: Shell command run after the build; $IMAGE names the image built for the runner's platform
         type: string
         default: ''
+      runner:
+        description: >-
+          runs-on label of an amd64 runner, such as a self-hosted runner set. Set, linux/amd64 builds there
+          and linux/arm64 on the GitHub-hosted ubuntu-24.04-arm, as two jobs. Empty builds both platforms
+          in one job on the GitHub-hosted ubuntu-latest
+        type: string
+        default: ''
 
 jobs:
   docker:
-    name: docker
-    runs-on: ubuntu-latest
+    # Empty runner keeps the one required-check context docker.
+    name: ${{ inputs.runner && format('docker {0}', matrix.platforms) || 'docker' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.runner && format('[{{"platforms":"linux/amd64","runner":"{0}"}},{{"platforms":"linux/arm64","runner":"ubuntu-24.04-arm"}}]', inputs.runner) || '[{"platforms":"linux/amd64,linux/arm64","runner":"ubuntu-latest"}]') }}
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
     steps:
@@ -48,12 +60,14 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+        with:
+          driver: ${{ runner.environment == 'self-hosted' && 'docker' || 'docker-container' }}
 
-      - name: Build for every platform
+      - name: Build for every platform of this job
         uses: ./.gha/.github/actions/docker-build
         with:
           file: ${{ inputs.dockerfile }}
-          platforms: linux/amd64,linux/arm64
+          platforms: ${{ matrix.platforms }}
           build-args: ${{ inputs.build-args }}
           hide-path: .gha  # it would otherwise be part of the build context
 

@@ -31,9 +31,14 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
         RETRY_SH: ${{ github.action_path }}/../../../scripts/retry.sh
+        # renovate: datasource=github-releases depName=yannh/kubeconform
         VERSION: v0.6.7
       run: |
         set -euo pipefail
+        if command -v kubeconform > /dev/null && [ "$(kubeconform -v)" = "$VERSION" ]; then
+          echo "kubeconform $VERSION is on PATH"
+          exit 0
+        fi
         source "$RETRY_SH"
         tarball="kubeconform-linux-$(dpkg --print-architecture).tar.gz"
         dir="$(mktemp -d)"
